@@ -489,7 +489,7 @@ const nM=(y,m)=>m===12?{y:y+1,m:1}:{y,m:m+1};
 const mLbl=(y,m)=>MS[m]+' '+(y-2000);
 const COLORS=['#E5C36A','#6EA8FE','#3FCF8E','#A78BFA','#4FD1E0','#F286B7','#F0716F','#98A2BC'];
 const YRS=[2025,2026,2027,2028];
-const VERSION='v163';const VTAG='Garde : la fiche du mois dit quand le transport est compris dans le taux horaire';
+const VERSION='v164';const VTAG='Remboursements : quand plusieurs entrées couvrent une même dépense, seule la part qui la couvre sort des comptes ; l\u2019excédent reste un revenu';
 
 function defCh(){return[{l:'Loyer',v:0},{l:'Frais divers',v:0}]}
 function defRev(){return[]}
@@ -2354,7 +2354,11 @@ function needsDest(l){const rx=destRx();return l.t==='invest'&&!l.dest&&!!rx&&rx
 function pendingBy(fn){const o=[];sBM().forEach(b=>{const n=(b.imp&&b.imp.lines||[]).filter(fn).length;if(n)o.push({y:b.y,m:b.m,n})});return o}
 // v156 · le rattachement automatique « rembours. auto » est retiré : il reliait un avoir au dernier achat du même libellé sans regarder le montant. Remplacé par « Avoirs à confirmer » (rapList).
 function transitRefList(l){return (l.transitRefs&&l.transitRefs.length)?l.transitRefs:(l.transitRef?[l.transitRef]:[])}
-function transitAmt(l){const a=Math.abs(l.v);const R=transitRefList(l);if(!R.length)return a;const rv=R.reduce((s,k)=>{const v=Math.abs(+String(k).split('|').pop());return s+(isFinite(v)?v:0)},0);return rv>0?Math.min(a,rv):a}
+// v164 · index des lignes en transit par clé, refait à chaque enregistrement (GM_CACHE est vidé par save)
+function transitIdx(){let I=GM_CACHE.__tk;if(!I){I={};sBM().forEach(x=>{((x.imp&&x.imp.lines)||[]).forEach(l=>{if(l.transit)I[lineKey(l)]=l})});GM_CACHE.__tk=I}return I}
+// Part d'une dépense couverte par une entrée : la dépense est répartie entre ses entrées dans l'ordre des liens ; ce qui dépasse reste un revenu
+function transitShare(l,dk){let d=transitIdx()[dk];if(d&&(lineKey(d)!==dk||!d.transit)){GM_CACHE.__tk=null;d=transitIdx()[dk]}if(!d||!(d.v<0))return null;const me=lineKey(l);const R=transitRefList(d);if(!R.includes(me))return null;let left=Math.abs(d.v);for(const k of R){const v=Math.abs(+String(k).split('|').pop());const x=Math.min(isFinite(v)?v:0,Math.max(0,left));if(k===me)return x;left-=x}return null}
+function transitAmt(l){const a=Math.abs(l.v);const R=transitRefList(l);if(!R.length)return a;if(l.v>0&&R.length===1&&+String(R[0]).split('|').pop()<0){try{const sh=transitShare(l,R[0]);if(sh!=null)return Math.min(a,sh)}catch(e){errNote(e,'transitShare')}}const rv=R.reduce((s,k)=>{const v=Math.abs(+String(k).split('|').pop());return s+(isFinite(v)?v:0)},0);return rv>0?Math.min(a,rv):a}
 function transitLeft(l){return Math.max(0,Math.round((Math.abs(l.v)-(l.transit?transitAmt(l):0))*100)/100)}
 function transitItems(b){return ((b&&b.imp&&b.imp.lines)||[]).filter(l=>l.transit).concat((b&&b.transitAdj)||[])}
 function transitSums(b){let out=0,inn=0,outCsv=0,orphans=0;const byT={fixe:0,variable:0,transfertFoyer:0,foyerIn:0},byG={};transitItems(b).forEach(l=>{const a=transitAmt(l);if(l.v<0){out+=a;if(l.t==='fixe'||l.t==='variable'||l.t==='transfertFoyer'){outCsv+=a;byT[l.t]+=a;if(l.t!=='transfertFoyer'){const g=grpOf(l.s)||'Divers';byG[l.t]=byG[l.t]||{};byG[l.t][g]=(byG[l.t][g]||0)+a}}}else{inn+=a;if(l.t==='transfertFoyer')byT.foyerIn+=a}if(!transitRefList(l).length&&!l.transitMotif)orphans++});return{out:Math.round(out*100)/100,inn:Math.round(inn*100)/100,outCsv,orphans,byT,byG}}
@@ -3544,6 +3548,13 @@ DB.params.remdiff=JSON.parse(JSON.stringify(R));DB.params.remdiff.tr[0].l='<img 
 ok('Différé : bloc affiché à part du chemin, textes échappés',/Au-dessus du chemin/.test(h)&&!/<img|<scr/.test(h)&&/1 000 £/.test(h.replace(/[  ]/g,' '))&&!/remdiff/.test(String(capCalc)),'');
 }catch(e){ok('Différé v161',false,String(e&&e.message||e))}finally{DB=sv;GM_CACHE={}}})();
 ok('Garde : transport clos, mention sur la fiche du mois',/depuis novembre 2031 \(dernière indemnité à part : octobre 2031\)/.test(navEndTxt('2031-10'))&&/depuis janvier 2032/.test(navEndTxt('2031-12'))&&navEndTxt('x')==='compris dans le taux horaire','');
+// v164 · défaut 28 : deux remboursements dépassent la dépense (données fictives)
+(()=>{const sv=DB;try{DB=defDB();ensure();GM_CACHE={};const b=gBM(2031,3)||(()=>{DB.bm.push({y:2031,m:3,ch:[],rev:[],ex:[],lr:[],entrees:[],cash:{}});return gBM(2031,3)})();
+const dep={d:'2031-03-02',l:'CABINET FICTIF',v:-80,t:'variable',s:'Médecin'},r1={d:'2031-03-05',l:'CAISSE FICTIVE',v:24.15,t:'entree',s:'Remboursement santé'},r2={d:'2031-03-20',l:'MUTUELLE FICTIVE',v:75.26,t:'entree',s:'Remboursement santé'},r3={d:'2031-03-21',l:'AUTRE FICTIF',v:30,t:'entree',s:'Avoir'},d2={d:'2031-03-01',l:'ACHAT FICTIF',v:-20,t:'variable',s:'Divers'};
+b.imp={done:true,lines:[dep,r1,r2,r3,d2],t:{},bySub:{},unmatched:[]};transitLink(dep,r1);transitLink(dep,r2);transitLink(d2,r3);GM_CACHE={};
+const T=transitSums(b);
+ok('Transit : l’excédent d’un remboursement reste un revenu',transitAmt(r1)===24.15&&Math.round(transitAmt(r2)*100)===5585&&transitAmt(dep)===80&&T.out===100&&T.inn===100&&transitAmt(r3)===20,transitAmt(r2)+' · '+T.out+' / '+T.inn);
+}catch(e){ok('Transit v164',false,String(e&&e.message||e))}finally{DB=sv;GM_CACHE={}}})();
 return results}
 function rAutotestPage(el){el.innerHTML='<button class="backlink" onclick="SUB=\'hub\';rMore()">‹ Plus</button><div class="pagetitle">Autotest</div><div class="card"><div class="card-b" style="font-size:var(--f3);line-height:1.55">Quinze scénarios de calcul rejoués sur des données de test — <b>jamais sur ta base</b>. À lancer après chaque mise à jour de l\u2019app : tout doit être vert. Si une ligne est rouge, envoie-moi une capture.</div></div><div id="selftest-out">'+rSelfTest()+'</div><button class="btn btn-ghost sm wide" style="margin-top:10px" onclick="document.getElementById(\'selftest-out\').innerHTML=rSelfTest()">↻ Relancer</button><div style="text-align:center;margin-top:16px;font-size:var(--f1);color:var(--td)">Version '+VERSION+' · '+VTAG+'</div>'}
 function rSelfTest(){const R=runSelfTests();const nOk=R.filter(r=>r.ok).length;
