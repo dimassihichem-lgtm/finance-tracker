@@ -489,7 +489,7 @@ const nM=(y,m)=>m===12?{y:y+1,m:1}:{y,m:m+1};
 const mLbl=(y,m)=>MS[m]+' '+(y-2000);
 const COLORS=['#E5C36A','#6EA8FE','#3FCF8E','#A78BFA','#4FD1E0','#F286B7','#F0716F','#98A2BC'];
 const YRS=[2025,2026,2027,2028];
-const VERSION='v164';const VTAG='Remboursements : quand plusieurs entrées couvrent une même dépense, seule la part qui la couvre sort des comptes ; l\u2019excédent reste un revenu';
+const VERSION='v165';const VTAG='Import : tes règles reconnaissent aussi le nom affiché par la banque · Budget : chaque charge fixe va au poste de sa catégorie, même à deux le même mois';
 
 function defCh(){return[{l:'Loyer',v:0},{l:'Frais divers',v:0}]}
 function defRev(){return[]}
@@ -2237,7 +2237,9 @@ function regimeFor(y,m){const k=ym(y,m);const rs=(DB.params.regimes||[]).filter(
 function isV2(y,m){return ym(y,m)>=(DB.params.v2From||'2026-04')}
 /* ---- moteur de règles ---- */
 function normLbl(s){return String(s||'').toUpperCase().replace(/\d{2}\/\d{2}\/\d{2,4}/g,' ').replace(/CB\*?\s?\d{3,4}/g,' ').replace(/\s+/g,' ').trim()}
-function ruleMatch(r,tx){if(r.active===false)return false;const L=normLbl(tx.l);if(!L.includes(String(r.pattern||'').toUpperCase()))return false;
+// v165 · une règle créée par l'utilisateur cherche aussi son motif dans le nom affiché par la banque (libellé suggéré BoursoBank).
+// tx.s n'est ce nom que sur les lignes brutes de l'import (sans champ t) ; sur une ligne enregistrée, s est la sous-catégorie.
+function ruleMatch(r,tx){if(r.active===false)return false;const P=String(r.pattern||'').toUpperCase();if(!normLbl(tx.l).includes(P)&&!(r.source==='user'&&tx.t==null&&tx.s&&normLbl(tx.s).includes(P)))return false;
 const credit=tx.v>0,abs=Math.abs(tx.v);if(r.sign==='credit'&&!credit)return false;if(r.sign==='debit'&&credit)return false;
 if(r.amountCond){const c=r.amountCond;const ok=c.op==='>'?abs>c.v:c.op==='>='?abs>=c.v:c.op==='<'?abs<c.v:abs<=c.v;if(!ok)return false}return true}
 const BB_MAP={
@@ -2319,7 +2321,7 @@ const bySub={fixe:{},variable:{},entree:{},invest:{},transfertFoyer:{}};const by
 const ccL=txs.filter(x=>x.bal!=null&&!/livret|ldds/i.test(x.acc||''));const lastD=ccL.length?ccL.map(x=>x.d).sort().pop():null;const ccEnd=lastD?ccL.filter(x=>x.d===lastD)[0].bal:null;const ccJ=lastD?balAtDay(ccL,lastD.slice(0,8)+String(balParams().jour).padStart(2,'0')):null;let salaireCount=0,livretIn=0,livretOut=0,internesOut=0,internesIn=0,debits=0,viaBourso=0,investIn=0,investOut=0,payDate=null,ccBeforePay=null;const bourso={};const groups={};
 const add=(o,k,v)=>{o[k||'autre']=(o[k||'autre']||0)+v};
 txs.forEach(x=>{const fk=x.d.slice(0,7)+'|'+x.l+'|'+x.v;const a=Math.abs(x.v);const c=force[fk]?Object.assign({ruleId:'manual',unmatched:false},force[fk]):(/livret|ldds/i.test(x.acc||'')?{type:'interneLivret',sub:'Livret A',grp:'Épargne & investissement',ruleId:'acc',unmatched:false}:classify(x));const G=(o,v)=>{const g=c.grp||'Divers';if(!byGrp[o])byGrp[o]={};byGrp[o][g]=(byGrp[o][g]||0)+v};if(c.via==='bourso')viaBourso++;
-if(!c.unmatched){const mk=(x.s||suggestPattern(x.l)).toUpperCase();const key=mk+'|'+c.type+'|'+(c.grp||'')+'|'+(c.sub||'');const src=c.ruleId==='manual'?'manuel':c.via==='bourso'?'bourso':c.ruleId==='acc'?'compte':'règle';(groups[key]=groups[key]||{key,s:mk,type:c.type,grp:c.grp||'',sub:c.sub||'',src,n:0,tot:0,lines:[]}).n++;groups[key].tot+=x.v;groups[key].lines.push({d:x.d,l:x.l,v:x.v})}if(x.v<0)debits+=a;
+if(!c.unmatched){const mk=(x.s||suggestPattern(x.l)).toUpperCase();const key=mk+'|'+c.type+'|'+(c.grp||'')+'|'+(c.sub||'');const src=c.ruleId==='manual'?'manuel':c.via==='bourso'?'bourso':c.ruleId==='acc'?'compte':'règle';(groups[key]=groups[key]||{key,s:mk,type:c.type,grp:c.grp||'',sub:c.sub||'',src,n:0,tot:0,lines:[]}).n++;groups[key].tot+=x.v;groups[key].lines.push({d:x.d,l:x.l,v:x.v,s:x.s||''})}if(x.v<0)debits+=a;
 if(['interneLivret','interneAutre','invest'].includes(c.type)&&internes.length<40)internes.push({d:x.d,l:x.l.slice(0,50),v:x.v,t:c.type});
 if(['fixe','variable','entree','interneLivret','salaire','invest','transfertFoyer'].includes(c.type)){const ln={d:x.d,l:x.l.slice(0,48),v:Math.round(x.v*100)/100,t:c.type,s:c.sub||''};if(c.type==='transfertFoyer'){const cr=conjRx();if(cr&&cr.test(x.l))ln.who=WHO_F()}lines.push(ln)}
 if(c.type==='salaire'&&x.bal!=null&&payDate==null){payDate=x.d;ccBeforePay=Math.round((x.bal-x.v)*100)/100}
@@ -2431,14 +2433,14 @@ function impRebuild(){if(!IMP_STATE)return;IMP_STATE.months.forEach(k=>{IMP_STAT
 function impSetUnmatched(k,i,type,sub,mk,pattern,grp){const u=IMP_STATE.res[k].unmatched[i];if(!u)return;grp=grp||grpOf(sub)||'Divers';
 IMP_STATE.unRes[k+'|'+u.l+'|'+u.v]={type,sub,grp};
 if(mk&&pattern){const pat=pattern.toUpperCase().trim();const rule={id:'u'+Date.now()+'_'+i,pattern:pat,type,sub:sub||'',grp,priority:type==='salaire'?12:type==='entree'?25:type==='interneLivret'?35:type==='interneAutre'?45:type==='invest'?55:type==='fixe'?65:75,source:'user',active:true,createdAt:todayKey()};
-if(!ruleMatch(rule,u))uiAlert('Le motif « '+pat+' » ne se retrouve pas dans ce libellé : la ligne est classée, mais la règle ne s\u2019appliquera pas aux suivantes. Motif normalisé du libellé : '+normLbl(u.l));
+if(!ruleMatch(rule,u))uiAlert('Le motif « '+pat+' » ne se retrouve ni dans le libellé ni dans le nom affiché par la banque : la ligne est classée, mais la règle ne s\u2019appliquera pas aux suivantes. Choisis un mot de ce libellé : '+normLbl(u.l)+(u.s?' (nom affiché : '+u.s+')':''));
 DB.rules.push(rule);save()}
 impRebuild();rMore()}
 let IMP_EDIT=null,IMP_Q='',IMP_F='';
 function impReclass(k,gkey,type,sub,grp,mk,pattern,lineIdx){grp=grp||grpOf(sub)||'Divers';const g=IMP_STATE.res[k].groups.find(x=>x.key===gkey);if(!g)return;
 const lines=lineIdx==null?g.lines:[g.lines[lineIdx]];lines.forEach(x=>{IMP_STATE.unRes[k+'|'+x.l+'|'+x.v]={type,sub,grp}});
 if(mk&&pattern&&lineIdx==null){const pat=pattern.toUpperCase().trim();const rule={id:'u'+Date.now(),pattern:pat,type,sub:sub||'',grp,priority:type==='salaire'?12:type==='entree'?25:type==='interneLivret'?35:type==='interneAutre'?45:type==='invest'?55:type==='fixe'?65:75,source:'user',active:true,createdAt:todayKey()};
-if(!g.lines.every(x=>ruleMatch(rule,x)))uiAlert('Le motif « '+pat+' » ne couvre pas toutes les lignes du groupe : elles sont reclassées ici, la règle ne s\u2019appliquera qu\u2019à celles qu\u2019elle matche.');
+{const miss=g.lines.filter(x=>!ruleMatch(rule,x));if(miss.length)uiAlert('Le motif « '+pat+' » ne couvre pas '+(miss.length===g.lines.length?'ces lignes':miss.length+' ligne'+(miss.length>1?'s':'')+' du groupe')+' : elles sont reclassées ici, mais la règle ne s\u2019appliquera qu\u2019à celles qu\u2019elle reconnaît. Choisis un mot de ce libellé : '+normLbl(miss[0].l)+(miss.length>1?' (et '+(miss.length-1)+' autre'+(miss.length>2?'s':'')+')':''))}
 const ex=DB.rules.find(r=>r.pattern===pat&&r.source==='user');if(ex){Object.assign(ex,{type,sub:sub||'',grp,priority:rule.priority,active:true})}else DB.rules.push(rule);
 // les lignes couvertes par la règle ne gardent pas de forçage manuel : c'est la règle qui classe, ici et aux imports suivants
 lines.forEach(x=>{if(ruleMatch(ex||rule,x))delete IMP_STATE.unRes[k+'|'+x.l+'|'+x.v]});save()}
@@ -2579,8 +2581,12 @@ let R=(imp&&imp.lines&&imp.lines.length)?imp.lines.filter(l=>l.t==='fixe').map(l
 const used=new Set();
 // 1) liens explicites (mot-clé saisi par l'utilisateur) — prioritaires
 P.forEach(p=>{if(!p.kw)return;const KS=kwList(p.kw);R.forEach((r,j)=>{if(!used.has(j)&&KS.some(K=>r.l.toUpperCase().includes(K)||r.s.toUpperCase().includes(K))){used.add(j);p.hits.push(r)}})});
-// 2) rapprochement automatique : commerçant (fort), catégorie (faible), montant
-const pairs=[];P.forEach((p,i)=>{if(p.kw)return;const syn=new Set(fxTok(p.base||p.l).flatMap(t=>[t].concat(fxSyn(t))));R.forEach((r,j)=>{if(used.has(j))return;const lt=fxTok(r.l).filter(t=>syn.has(t)).length,st=fxTok(r.s).filter(t=>syn.has(t)).length;const d=p.v?Math.abs(r.v-p.v)/p.v:1;const am=d<=0.05?2:d<=0.25?1:0;const sc=Math.min(lt,2)*3+Math.min(st,1)+am;if(lt>0||(st>0&&am>=1)||(am===2&&st>0))pairs.push({i,j,sc})})});
+// 1b) v165 · catégorie de la ligne = nom du poste : la ligne va à ce poste, même s'il en a déjà une (deux assureurs auto le même mois)
+P.forEach(p=>{if(p.kw)return;const B=fxTok(p.base||p.l).join(' ');if(!B)return;R.forEach((r,j)=>{if(!used.has(j)&&r.s&&fxTok(r.s).join(' ')===B){used.add(j);p.hits.push(r)}})});
+// 2) rapprochement automatique : commerçant (fort), catégorie (faible), montant — un mot commun à plusieurs postes (« assurance ») ne compte pas
+const SY=P.map(p=>p.kw?null:new Set(fxTok(p.base||p.l).flatMap(t=>[t].concat(fxSyn(t)))));const SYN_N={};SY.forEach(S=>S&&S.forEach(t=>{SYN_N[t]=(SYN_N[t]||0)+1}));
+const UQ=SY.map(S=>{if(!S)return null;const u=new Set([...S].filter(t=>SYN_N[t]<2));return u.size?u:S});
+const pairs=[];P.forEach((p,i)=>{if(p.kw||p.hits.length)return;const syn=UQ[i];R.forEach((r,j)=>{if(used.has(j))return;const lt=fxTok(r.l).filter(t=>syn.has(t)).length,st=fxTok(r.s).filter(t=>syn.has(t)).length;const d=p.v?Math.abs(r.v-p.v)/p.v:1;const am=d<=0.05?2:d<=0.25?1:0;const sc=Math.min(lt,2)*3+Math.min(st,1)+am;if(lt>0||(st>0&&am>=1)||(am===2&&st>0))pairs.push({i,j,sc})})});
 pairs.sort((a,b)=>b.sc-a.sc);const ui=new Set();pairs.forEach(x=>{if(used.has(x.j)||ui.has(x.i))return;used.add(x.j);ui.add(x.i);P[x.i].hits.push(R[x.j])});
 P.forEach(p=>{if(p.hits.length){p.real=p.hits.reduce((a,h)=>a+h.v,0);p.rl=p.hits.map(h=>h.l.replace(/^(CARTE \d\d\/\d\d\/\d\d |PRLV SEPA |VIR SEPA )/,'').slice(0,22)).join(' + ')}});
 // date attendue : même poste dans un relevé antérieur
@@ -3555,6 +3561,17 @@ b.imp={done:true,lines:[dep,r1,r2,r3,d2],t:{},bySub:{},unmatched:[]};transitLink
 const T=transitSums(b);
 ok('Transit : l’excédent d’un remboursement reste un revenu',transitAmt(r1)===24.15&&Math.round(transitAmt(r2)*100)===5585&&transitAmt(dep)===80&&T.out===100&&T.inn===100&&transitAmt(r3)===20,transitAmt(r2)+' · '+T.out+' / '+T.inn);
 }catch(e){ok('Transit v164',false,String(e&&e.message||e))}finally{DB=sv;GM_CACHE={}}})();
+// v165 · défaut 29 : une règle perso reconnaît le nom affiché par la banque (données fictives)
+(()=>{try{const ru={pattern:'MARQUE FICTIVE',type:'fixe',sub:'Assurance auto',source:'user',active:true},rs=Object.assign({},ru,{source:'seed'});
+const raw={d:'2031-03-08',l:'PRLV SEPA SOCIETE PORTEUSE FICTIVE',v:-115,s:'Marque Fictive',cat:'Assurance'},kept={d:'2031-03-08',l:'PRLV SEPA SOCIETE PORTEUSE FICTIVE',v:-115,t:'fixe',s:'MARQUE FICTIVE'},nos={d:'2031-03-08',l:'PRLV SEPA SOCIETE PORTEUSE FICTIVE',v:-115,s:''};
+ok('Règles : le nom affiché par la banque compte pour une règle perso',ruleMatch(ru,raw)&&!ruleMatch(rs,raw)&&!ruleMatch(ru,kept)&&!ruleMatch(ru,nos)&&ruleMatch(Object.assign({},ru,{pattern:'PORTEUSE'}),nos),'')}catch(e){ok('Règles v165',false,String(e&&e.message||e))}})();
+// v165 · défaut 30 : deux assureurs auto le même mois restent sur « Assurance auto » (données fictives)
+(()=>{const sv=DB;try{DB=defDB();ensure();GM_CACHE={};DB.bm=DB.bm.filter(x=>!(x.y===2031&&x.m===3));DB.bm.push({y:2031,m:3,ch:[{l:'Assurance auto',v:60,fixe:true},{l:'Assurance Habitation',v:20,fixe:true},{l:'Crédit auto',v:200,fixe:true}],rev:[],ex:[],lr:[],entrees:[],cash:{}});const b=gBM(2031,3);
+const a1={d:'2031-03-04',l:'CARTE 04/03/31 ASSUREUR UN ASSURANCE CB*0000',v:-70,t:'fixe',s:'Assurance auto'},a2={d:'2031-03-08',l:'PRLV SEPA ASSUREUR DEUX',v:-115,t:'fixe',s:'Assurance auto'},h={d:'2031-03-10',l:'PRLV SEPA ASSUREUR TROIS',v:-20,t:'fixe',s:'Assurance habitation'},c={d:'2031-03-05',l:'ECH PRET FICTIF',v:-200,t:'fixe',s:'Crédit auto'};
+b.imp={done:true,lines:[a1,a2,c],t:{},bySub:{},unmatched:[]};GM_CACHE={};let F=fxMatch(2031,3);const g=n=>F.lines.find(x=>x.base===n);
+const ok1=g('Assurance auto').real===185&&g('Assurance Habitation').real==null&&g('Crédit auto').real===200&&!F.extra.length;
+b.imp.lines.push(h);GM_CACHE={};F=fxMatch(2031,3);const ok2=g('Assurance auto').real===185&&g('Assurance Habitation').real===20&&!F.extra.length;
+ok('Budget : deux assureurs auto le même mois restent sur « Assurance auto »',ok1&&ok2,JSON.stringify(F.lines.map(x=>[x.base,x.real])))}catch(e){ok('Budget v165',false,String(e&&e.message||e))}finally{DB=sv;GM_CACHE={}}})();
 return results}
 function rAutotestPage(el){el.innerHTML='<button class="backlink" onclick="SUB=\'hub\';rMore()">‹ Plus</button><div class="pagetitle">Autotest</div><div class="card"><div class="card-b" style="font-size:var(--f3);line-height:1.55">Quinze scénarios de calcul rejoués sur des données de test — <b>jamais sur ta base</b>. À lancer après chaque mise à jour de l\u2019app : tout doit être vert. Si une ligne est rouge, envoie-moi une capture.</div></div><div id="selftest-out">'+rSelfTest()+'</div><button class="btn btn-ghost sm wide" style="margin-top:10px" onclick="document.getElementById(\'selftest-out\').innerHTML=rSelfTest()">↻ Relancer</button><div style="text-align:center;margin-top:16px;font-size:var(--f1);color:var(--td)">Version '+VERSION+' · '+VTAG+'</div>'}
 function rSelfTest(){const R=runSelfTests();const nOk=R.filter(r=>r.ok).length;
