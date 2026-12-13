@@ -489,7 +489,7 @@ const nM=(y,m)=>m===12?{y:y+1,m:1}:{y,m:m+1};
 const mLbl=(y,m)=>MS[m]+' '+(y-2000);
 const COLORS=['#E5C36A','#6EA8FE','#3FCF8E','#A78BFA','#4FD1E0','#F286B7','#F0716F','#98A2BC'];
 const YRS=[2025,2026,2027,2028];
-const VERSION='v165';const VTAG='Import : tes règles reconnaissent aussi le nom affiché par la banque · Budget : chaque charge fixe va au poste de sa catégorie, même à deux le même mois';
+const VERSION='v166';const VTAG='Paiements en plusieurs fois : mensualités dans la projection et le budget du mois, décalage d\u2019un mois en un geste, rappel avec e-mail prêt';
 
 function defCh(){return[{l:'Loyer',v:0},{l:'Frais divers',v:0}]}
 function defRev(){return[]}
@@ -791,7 +791,7 @@ if(prev.length&&prev[0].ch&&prev[0].ch.length){d.ch=JSON.parse(JSON.stringify(pr
 if(prev.length&&prev[0].rev&&prev[0].rev.length)d.rev=JSON.parse(JSON.stringify(prev[0].rev.filter(x=>!x.auto)));
 // changements de lignes « à partir de » (params.chFrom : {from:'YYYY-MM', l, v}) appliqués à la création du mois
 {const k=y+'-'+String(m).padStart(2,'0');((DB.params&&DB.params.chFrom)||[]).filter(o=>o.from<=k).sort((a,b)=>a.from<b.from?-1:1).forEach(o=>{const c=d.ch.find(c=>c.l.toLowerCase()===String(o.l).toLowerCase());if(c)c.v=+o.v})}
-DB.bm.push(d);save();syncMonth(d)}return d}
+DB.bm.push(d);try{echSync()}catch(e){errNote(e,'echSync')}save();syncMonth(d)}return d}
 function gIM(y,m){return DB.im.find(x=>x.y===y&&x.m===m)}
 function gOIM(y,m){let d=gIM(y,m);if(!d){d=defIM(y,m);
 const prev=[...DB.im].filter(x=>(x.y*12+x.m)<(y*12+m)).sort((a,b)=>(b.y*12+b.m)-(a.y*12+a.m));
@@ -2457,7 +2457,7 @@ if(b.imp&&b.imp.lines){const old={},oldD={},oldT={};const tagged=[];b.imp.lines.
 // une opération « en cours » change de date (et parfois de libellé) une fois comptabilisée : on retrouve l'ancienne ligne par montant + libellé hors date, à 4 jours près
 const core=x=>String(x).toUpperCase().replace(/^(CARTE|PRLV SEPA|VIR SEPA|VIR INST)\s*(\d\d\/\d\d\/\d\d\s*)?/,'').replace(/\s+/g,' ').trim();const dd=(a,c)=>Math.abs((new Date(a)-new Date(c))/864e5);const used=new Set();
 (clean.lines||[]).forEach(l=>{let k=l.d+'|'+l.l+'|'+l.v;if(!old[k]&&!oldD[k]&&!oldT[k]&&!oldT[k+'#w']&&!oldT[k+'#r']&&!oldT[k+'#k']&&!oldT[k+'#n']){const m=tagged.find(t=>!used.has(t)&&Math.abs(t.v-l.v)<0.005&&core(t.l)===core(l.l)&&dd(t.d,l.d)<=4);if(m){used.add(m);k=m.d+'|'+m.l+'|'+m.v}}if(old[k])l.poche=old[k];if(oldD[k])l.dest=oldD[k];if(oldT[k+'#w']){l.who=oldT[k+'#w'];if(isFoyerWho(l.who))l.t='transfertFoyer';else if(l.who==='Maman'){l.t='variable';l.s='Aide maman'}else if(l.t==='transfertFoyer'){l.t=l.v<0?'variable':'entree';l.s='Transferts'}}if(oldT[k+'#r'])l.recv=oldT[k+'#r'];if(oldT[k+'#k'])l.recvSkip=oldT[k+'#k'];if(oldT[k+'#n'])l.rapNo=1;if(oldT[k]){l.transit=true;if(oldT[k].ref)l.transitRef=oldT[k].ref;if(oldT[k].refs)l.transitRefs=oldT[k].refs;if(oldT[k].motif)l.transitMotif=oldT[k].motif}})}
-b.imp=clean;b.entrees=clean.entrees;try{recvPairApply(b)}catch(e){errNote(e,'recvPairApply')}try{recvCompApply()}catch(e){errNote(e,'recvCompApply')}b.lvAuto=clean.livretOut;b.lrAuto=clean.livretIn;if(clean.lines&&clean.lines.some(l=>l.who))reagg(b);
+b.imp=clean;b.entrees=clean.entrees;try{recvPairApply(b)}catch(e){errNote(e,'recvPairApply')}try{recvCompApply()}catch(e){errNote(e,'recvCompApply')}try{echSync()}catch(e){errNote(e,'echSync')}b.lvAuto=clean.livretOut;b.lrAuto=clean.livretIn;if(clean.lines&&clean.lines.some(l=>l.who))reagg(b);
 const n0=new Date();if((n0.getFullYear()*12+n0.getMonth()+1)-(y*12+m)>=2)b.reconst=true;save();
 delete IMP_STATE.byM[k];IMP_STATE.months=IMP_STATE.months.filter(x=>x!==k);delete IMP_STATE.res[k];
 {const n0=new Date();if(y===n0.getFullYear()&&m===n0.getMonth()+1)setTimeout(()=>uiAlert(ML[m]+' importé en cours de mois : le point d\u2019étape s\u2019affiche dans Budget → '+ML[m]+' → Réel. Ré-importe quand tu veux, rien n\u2019est figé.'),200)}
@@ -2835,6 +2835,7 @@ ponctuels:[]}}
 function ensureProj(){if(!DB.params)return;if(DB.params.cibleFoyer==null)DB.params.cibleFoyer=400;if(DB.params.virementPrecaution==null)DB.params.virementPrecaution=300;if(DB.params.ccPlancher==null)DB.params.ccPlancher=2500;if(!DB.virement)DB.virement={};if(!DB.params.proj)DB.params.proj=defProj();const d=defProj();Object.keys(d).forEach(k=>{if(DB.params.proj[k]==null)DB.params.proj[k]=d[k]});const P=DB.params.proj;
 if(!P.depPonctuels)P.depPonctuels=[];
 {const n=new Date();const F=fyOf(n.getFullYear(),n.getMonth()+1);P.depPonctuels.forEach(d=>{if(!d.id)d.id='p'+Math.random().toString(36).slice(2,8);if(!d.an)d.an=(+d.mois>=(P.anneeDebut||9))?F.fy:F.fy+1});pocheRoll(P,n.getFullYear()*12+n.getMonth()+1)}
+try{echSync()}catch(e){errNote(e,'echSync')}
 }
 function fyOf(y,m){const s=DB.params.proj.anneeDebut||9;const fy=m>=s?y:y-1;return{fy,fm:s,ty:s===1?fy:fy+1,tm:s===1?12:s-1,label:s===1?String(fy):fy+'-'+String(fy+1).slice(2)}}
 function fyMonths(fy){const s=DB.params.proj.anneeDebut||9;const out=[];for(let i=0;i<12;i++){const idx=fy*12+s+i;const yy=Math.floor((idx-1)/12),mm=idx-yy*12;out.push({y:yy,m:mm})}return out}
@@ -2843,6 +2844,88 @@ function pocheRoll(P,cur){let k=0;(P.depPonctuels||[]).slice().forEach(d=>{if(!d
 function fiscDue(d,now){if(!d)return null;now=now||new Date();const t=String(d).trim().toLowerCase();let m=t.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);if(m){const dd=+m[1],mm=+m[2];if(!dd||dd>31||!mm||mm>12)return null;if(m[3]){const y=+m[3]<100?2000+ +m[3]:+m[3];return new Date(y,mm-1,dd)}let x=new Date(now.getFullYear(),mm-1,dd);if(x<new Date(now.getFullYear(),now.getMonth(),now.getDate()))x=new Date(now.getFullYear()+1,mm-1,dd);return x}
 m=t.match(/^(?:\d{1,2}\s+)?(janv|f[ée]v|mars|avr|mai|juin|juil|ao[uû]t|sept|oct|nov|d[ée]c)[a-zéû.]*\s+(\d{4})$/);if(m){const K=['janv','fev','mars','avr','mai','juin','juil','aout','sept','oct','nov','dec'];const k=m[1].replace(/[éè]/g,'e').replace('û','u');const i=K.indexOf(k);if(i<0)return null;const dm=t.match(/^(\d{1,2})\s/);return dm?new Date(+m[2],i,+dm[1]):new Date(+m[2],i+1,0)}return null}
 function fiscTodo(now){now=now||new Date();const t0=new Date(now.getFullYear(),now.getMonth(),now.getDate());return(DB.fiscal||[]).filter(f=>f.s==='a_faire'||f.s==='en_cours').map(f=>{const x=fiscDue(f.d,now);return x?{f,days:Math.round((x-t0)/864e5)}:null}).filter(x=>x&&x.days<=21).sort((a,b)=>a.days-b.days).slice(0,3)}
+/* ===== v166 · PAIEMENTS EN PLUSIEURS FOIS (échéanciers) =====
+   params.proj.ech = [{id,l,mt:[montants],debut:'AAAA-MM',jour,kw,rappel:{t,note,a,objet,corps,fait}}]
+   - chaque mensualité devient une poche de son mois (dépense ponctuelle générée, id = ech.id+'_k') ;
+   - dans un mois existant et non clos, elle devient aussi une ligne exceptionnelle du budget (champ ech), suivie par le mot du relevé ;
+   - les prélèvements dont le libellé contient le mot et dont le montant est à 1 € près d'une mensualité sont pointés vers les mensualités dans l'ordre ;
+   - le rappel tombe le lendemain de la dernière mensualité prévue ; un décalage d'un mois déplace tout ensemble.
+   Aucune donnée personnelle ici : le contenu vient des réglages (fichier importé ou saisie dans la page). */
+function echList(){return((DB.params||{}).proj||{}).ech||[]}
+function echById(id){return echList().find(e=>e.id===id)}
+function echIdx(e){const m=/^(\d{4})-(\d{2})$/.exec(String(e.debut||''));return m?(+m[1])*12+(+m[2]):0}
+function echJour(e){return Math.max(1,Math.min(28,Math.round(+e.jour||1)))}
+function echSched(e){const s0=echIdx(e);if(!s0)return[];const mt=(e.mt||[]).map(x=>Math.round((+x||0)*100)/100);const j=echJour(e);
+return mt.map((v,i)=>{const t=s0+i;const y=Math.floor((t-1)/12),m=t-y*12;return{k:i+1,n:mt.length,v,y,m,id:e.id+'_'+(i+1),d:y+'-'+p2(m)+'-'+p2(j)}})}
+function echRappelD(e){const S=echSched(e);return S.length?decAdd(1,S[S.length-1].d):''}
+function echKw(e){return String(e.kw||'').trim().toUpperCase()}
+function echLines(){const L=[];sBM().forEach(b=>((b.imp&&b.imp.lines)||[]).forEach((l,i)=>L.push({b,i,l})));return L}
+function echMine(e,p){return!!p&&String(p).indexOf(e.id+'_')===0}
+function echMatch(e,L){const K=echKw(e);const S=echSched(e);if(!K||!S.length)return[];const from=S[0].y*12+S[0].m-1;
+const C=(L||echLines()).filter(x=>x.l&&x.l.v<0&&(!x.l.poche||echMine(e,x.l.poche))&&normLbl(x.l.l).includes(K)&&S.some(s=>Math.abs(Math.abs(x.l.v)-s.v)<=1)&&((+String(x.l.d).slice(0,4))*12+(+String(x.l.d).slice(5,7)))>=from)
+.sort((a,b)=>a.l.d<b.l.d?-1:a.l.d>b.l.d?1:0);return C.slice(0,S.length).map((x,i)=>Object.assign({s:S[i]},x))}
+function echLastImport(L){let d='';(L||echLines()).forEach(x=>{if(x.l&&x.l.d>d)d=x.l.d});return d}
+function echHint(e,M,last){const S=echSched(e);if(!S.length)return null;const i0=S[0].y*12+S[0].m;
+if(M.length){const d0=String(M[0].l.d);const j=(+d0.slice(0,4))*12+(+d0.slice(5,7));const diff=j-i0;if(!diff)return null;return{d:diff,t:'1er prélèvement « '+echKw(e)+' » vu le '+frD(d0)+', '+(diff<0?'avant':'après')+' la 1re mensualité prévue ('+ML[S[0].m].toLowerCase()+' '+S[0].y+')'}}
+if(echKw(e)&&last&&last>=decAdd(7,S[0].d))return{d:1,t:'Aucun prélèvement « '+echKw(e)+' » vu au '+frD(S[0].d)+' (relevé importé jusqu’au '+frD(last)+'). S’il porte un autre nom, corrige le mot ; sinon, décale d’un mois plus tard'};return null}
+function echSync(){const P=(DB.params||{}).proj;if(!P||!Array.isArray(DB.bm))return false;if(!Array.isArray(P.depPonctuels))P.depPonctuels=[];let ch=false;
+// P.ech n'est jamais créé ici : un fichier correctif « si absent » doit pouvoir le poser
+if(P.ech!=null&&!Array.isArray(P.ech))P.ech=[];if(Array.isArray(P.ech)){const f=P.ech.filter(e=>e&&typeof e==='object'&&typeof e.id==='string'&&/^ech[\w-]{1,40}$/.test(e.id));if(f.length!==P.ech.length){P.ech=f;ch=true}}
+const E=Array.isArray(P.ech)?P.ech:[];const ids=new Set(E.map(e=>e.id));const orphan=p=>{const m=/^(ech[\w-]{1,40})_\d+$/.exec(String(p||''));return!!m&&!ids.has(m[1])};
+// 1) poches générées
+const want={};E.forEach(e=>echSched(e).forEach(s=>{want[s.id]={id:s.id,l:String(e.l||'Paiement')+' '+s.k+'/'+s.n,v:s.v,mois:s.m,an:s.y,ech:e.id}}));
+const keep=[];P.depPonctuels.forEach(d=>{if(d&&d.ech){const w=want[d.id];if(!w){ch=true;return}if(d.l!==w.l||+d.v!==w.v||+d.mois!==w.mois||+d.an!==w.an||d.rec||d.ech!==w.ech){Object.assign(d,w);d.rec=false;ch=true}delete want[d.id]}keep.push(d)});
+Object.keys(want).forEach(k=>{keep.push(Object.assign({rec:false},want[k]));ch=true});if(ch)P.depPonctuels.splice(0,P.depPonctuels.length,...keep);
+// 2) prélèvements pointés vers les mensualités
+const L=echLines();E.forEach(e=>{const M=echMatch(e,L);const got=new Set();M.forEach(x=>{got.add(x.l);if(x.l.poche!==x.s.id){x.l.poche=x.s.id;ch=true}});L.forEach(x=>{if(echMine(e,x.l.poche)&&!got.has(x.l)){delete x.l.poche;ch=true}})});
+L.forEach(x=>{if(orphan(x.l.poche)){delete x.l.poche;ch=true}});
+// 3) lignes exceptionnelles des mois existants et non clos
+const byM={};E.forEach(e=>{const K=echKw(e);echSched(e).forEach(s=>{const t=s.y*12+s.m;(byM[t]=byM[t]||[]).push({l:String(e.l||'Paiement')+' '+s.k+'/'+s.n,v:s.v,match:K,ech:s.id})})});
+DB.bm.forEach(b=>{if(b.cl)return;if(!Array.isArray(b.ex))b.ex=[];const W=byM[b.y*12+b.m]||[];if(!W.length&&!b.ex.some(x=>x&&x.ech))return;const out=[];
+b.ex.forEach(x=>{if(!x||!x.ech){out.push(x);return}const w=W.find(w=>w.ech===x.ech);if(!w){ch=true;return}if(x.l!==w.l||+x.v!==w.v||(x.match||'')!==w.match){x.l=w.l;x.v=w.v;if(w.match)x.match=w.match;else delete x.match;ch=true}out.push(x)});
+W.forEach(w=>{if(!out.some(x=>x&&x.ech===w.ech)){const o={l:w.l,v:w.v,ech:w.ech};if(w.match)o.match=w.match;out.push(o);ch=true}});b.ex=out});
+return ch}
+function echTodo(){const out=[];const tk=todayKey();let L=null;echList().forEach(e=>{const R=e.rappel||{};const rd=echRappelD(e);
+if(R.t&&!R.fait&&rd&&tk>=rd)out.push({t:'Rappel · '+R.t,s:'prévu le '+frD(rd)+' · texte prêt dans Projection → Paiements en plusieurs fois'});
+L=L||echLines();const h=echHint(e,echMatch(e,L),echLastImport(L));if(h)out.push({t:'Paiement en plusieurs fois · '+String(e.l||''),s:h.t+' : décaler d’un mois '+(h.d<0?'plus tôt':'plus tard')+' ?'})});return out}
+function echPocheRow(p){return'<div class="pjrow"><div class="l1" style="font-size:var(--f2)">'+esc(p.l)+' · <span class="mono">'+fE2(+p.v||0)+'</span> · '+ML[+p.mois]+' '+esc(p.an||'')+'</div><div style="font-size:var(--f1);color:var(--td);margin-top:2px">réglée dans « Paiements en plusieurs fois », plus bas</div></div>'}
+function echMailOk(a){return/^[^\s@<>"'()]+@[^\s@<>"'()]+\.[a-z]{2,}$/i.test(String(a||''))}
+function echHtml(){const E=echList();const tk=todayKey();const L=echLines();const last=echLastImport(L);
+const card=e=>{const S=echSched(e);const M=echMatch(e,L);const h=echHint(e,M,last);const R=e.rappel||{};const rd=echRappelD(e);const tot=S.reduce((a,x)=>a+x.v,0);const K=echKw(e);const id=esc(e.id);
+const st=s=>{const x=M.find(o=>o.s.k===s.k);if(x)return'<span style="color:var(--up)">payée le '+frD(x.l.d)+'</span>';if(last&&last>=decAdd(3,s.d))return'<span style="color:var(--gold)">pas vue sur le relevé</span>';return'<span style="color:var(--td)">à venir</span>'};
+const due=R.t&&!R.fait&&rd&&tk>=rd;
+return'<div style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px"><div class="row rb" style="align-items:flex-start"><div style="min-width:0"><div style="font-size:var(--f4);font-weight:600;line-height:1.35">'+esc(e.l)+'</div><div style="font-size:var(--f1);color:var(--td);margin-top:2px">'+S.length+' mensualité'+(S.length>1?'s':'')+' · '+fE2(tot)+' · prélevées le '+echJour(e)+' du mois · '+M.length+'/'+S.length+' vue'+(M.length>1?'s':'')+'</div></div><span class="xdel" title="Supprimer" onclick="echDel(\''+id+'\')">×</span></div>'+
+S.map(s=>'<div class="row rb" style="font-size:var(--f2);padding:5px 0;border-bottom:1px solid var(--line2);gap:8px"><span>'+s.k+'/'+s.n+' · '+frD(s.d)+'</span><span class="mono">'+fE2(s.v)+'</span><span style="flex:1;text-align:right;font-size:var(--f1)">'+st(s)+'</span></div>').join('')+
+(h?'<div style="font-size:var(--f2);color:var(--gold);margin-top:8px;line-height:1.5">'+esc(h.t)+'.</div><button class="btn btn-gold sm" style="margin-top:6px" onclick="echShift(\''+id+'\','+(h.d<0?-1:1)+')">Décaler d’un mois '+(h.d<0?'plus tôt':'plus tard')+'</button>':'')+
+'<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn btn-ghost sm" onclick="echShift(\''+id+'\',-1)">◀ Un mois plus tôt</button><button class="btn btn-ghost sm" onclick="echShift(\''+id+'\',1)">Un mois plus tard ▶</button><button class="btn btn-ghost sm" onclick="echForm(\''+id+'\')">Modifier</button></div>'+
+'<div class="row" style="gap:6px;margin-top:8px;align-items:center;font-size:var(--f1);color:var(--tm)"><span style="flex:none">Mot du prélèvement sur le relevé</span><input class="inp sm" style="flex:1;min-width:0" value="'+esc(K)+'" placeholder="ex. NOM DU PRÊTEUR" onchange="echSetKw(\''+id+'\',this.value)"></div>'+
+(R.t?'<div style="margin-top:10px;padding:10px 11px;border:1px solid '+(due?'var(--gold)':'var(--line)')+';border-radius:10px"><div class="row rb" style="gap:8px"><div style="font-size:var(--f3);font-weight:600">🔔 '+esc(R.t)+'</div><span class="chip" style="flex:none;color:'+(R.fait?'var(--up)':due?'var(--gold)':'var(--td)')+'">'+(R.fait?'fait':due?'à faire':'le '+frD(rd))+'</span></div><div style="font-size:var(--f1);color:var(--td);margin-top:2px">Le lendemain de la dernière mensualité prévue ('+frD(rd)+'). Il apparaît alors dans « À faire ».</div>'+
+'<details'+(due?' open':'')+' style="margin-top:6px"><summary style="font-size:var(--f2);color:var(--tm);cursor:pointer">Voir les étapes et l’e-mail</summary>'+
+(R.note?'<div style="white-space:pre-wrap;font-size:var(--f2);line-height:1.55;margin-top:8px">'+esc(R.note)+'</div>':'')+
+(R.corps||R.objet||R.a?'<div style="margin-top:10px;font-size:var(--f2);line-height:1.5">'+(R.a?'<div class="row rb" style="gap:8px"><span style="min-width:0;overflow-wrap:anywhere"><b>À :</b> '+esc(R.a)+'</span><button class="btn btn-ghost xs" onclick="echCopy(\''+id+'\',\'a\')">Copier</button></div>':'')+(R.objet?'<div class="row rb" style="gap:8px;margin-top:6px"><span style="min-width:0"><b>Objet :</b> '+esc(R.objet)+'</span><button class="btn btn-ghost xs" style="flex:none" onclick="echCopy(\''+id+'\',\'objet\')">Copier</button></div>':'')+
+(R.corps?'<div style="white-space:pre-wrap;margin-top:8px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;max-height:260px;overflow:auto">'+esc(R.corps)+'</div><button class="btn btn-ghost sm" style="margin-top:6px" onclick="echCopy(\''+id+'\',\'corps\')">Copier le texte de l’e-mail</button>':'')+
+(echMailOk(R.a)?' <a class="btn btn-gold sm" style="margin-top:6px;display:inline-block;text-decoration:none" href="'+esc('mailto:'+R.a+'?subject='+encodeURIComponent(R.objet||'')+'&body='+encodeURIComponent(R.corps||''))+'">Ouvrir l’e-mail prêt</a>':'')+'</div>':'')+
+'</details><div class="row" style="gap:6px;margin-top:8px">'+(R.fait?'<button class="btn btn-ghost sm" onclick="echDone(\''+id+'\',false)">Remettre à faire</button>':'<button class="btn '+(due?'btn-gold':'btn-ghost')+' sm" onclick="echDone(\''+id+'\',true)">Fait</button>')+'</div></div>':'')+'</div>'};
+return'<div class="card"><div class="card-h"><span class="dot" style="background:var(--gold)"></span>Paiements en plusieurs fois</div><div class="card-b"><div style="font-size:var(--f1);color:var(--td);line-height:1.5">Chaque mensualité compte dans la projection de son mois, puis dans son budget en « exceptionnel » dès que le mois existe. Les prélèvements reconnus (mot du relevé, montant à 1 € près) sont pointés tout seuls. Un décalage d’un mois déplace les mensualités et le rappel ensemble.</div>'+
+E.map(card).join('')+'<button class="btn btn-ghost xs" style="margin-top:10px" onclick="echForm(\'\')">+ Paiement en plusieurs fois</button></div></div>'}
+function echSave(){try{echSync()}catch(e){errNote(e,'echSync')}save();rMore()}
+function echShift(id,d){const e=echById(id);if(!e)return;const t=echIdx(e)+(d<0?-1:1);if(!t)return;const y=Math.floor((t-1)/12),m=t-y*12;e.debut=y+'-'+p2(m);echSave()}
+function echSetKw(id,v){const e=echById(id);if(!e)return;e.kw=String(v||'').trim().toUpperCase().slice(0,40);echSave()}
+function echDone(id,v){const e=echById(id);if(!e||!e.rappel)return;e.rappel.fait=!!v;save();rMore()}
+function echDel(id){uiConfirm('Supprimer ce paiement en plusieurs fois ?',{desc:'Ses mensualités sortent de la projection et des budgets des mois non clos. Les lignes du relevé restent.',ok:'Supprimer'}).then(ok=>{if(!ok)return;const P=DB.params.proj;P.ech=(P.ech||[]).filter(e=>e.id!==id);echSave()})}
+function echCopy(id,k){const e=echById(id);if(!e||!e.rappel)return;const t=String(e.rappel[k]||'');const ok=()=>uiAlert('Copié. Colle-le dans ton e-mail.');
+const fb=()=>{try{const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,t.length);const r=document.execCommand('copy');document.body.removeChild(ta);if(r)ok();else uiAlert('Copie impossible ici : sélectionne le texte à la main.')}catch(x){uiAlert('Copie impossible ici : sélectionne le texte à la main.')}};
+try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,fb);else fb()}catch(x){fb()}}
+function echSplit(tot,n){const c=Math.round(tot*100);const b=Math.floor(c/n);const out=[];for(let i=0;i<n;i++)out.push((i<n-1?b:c-b*(n-1))/100);return out}
+function echForm(id){const e=id?echById(id):null;const R=(e&&e.rappel)||{};const n0=new Date();const base=n0.getFullYear()*12+n0.getMonth()+1;const opts=[];for(let i=-2;i<=24;i++){const t=base+i;const y=Math.floor((t-1)/12),m=t-y*12;opts.push({k:y+'-'+p2(m),l:ML[m]+' '+y})}
+const cur=e?(opts.find(o=>o.k===e.debut)||{l:''}).l:opts[3].l;const tot0=e?Math.round((e.mt||[]).reduce((a,x)=>a+(+x||0),0)*100)/100:null;
+uiForm(e?'Modifier le paiement':'Paiement en plusieurs fois',{desc:'Les montants, le mot du relevé et le rappel restent dans tes réglages.',fields:[{k:'l',l:'Nom',value:e?e.l:'',placeholder:'ex. Achat en 3 fois'},{k:'tot',l:'Montant total (€)',type:'number',value:tot0},{k:'n',l:'Nombre de mensualités',type:'number',value:e?(e.mt||[]).length:3},{k:'debut',l:'Première mensualité',type:'select',options:opts.map(o=>o.l),value:cur},{k:'jour',l:'Jour du prélèvement',type:'number',value:e?echJour(e):5},{k:'kw',l:'Mot du prélèvement sur le relevé',value:e?echKw(e):'',placeholder:'ex. NOM DU PRÊTEUR'},
+{k:'rt',l:'Rappel le lendemain de la dernière mensualité',hint:'facultatif',value:R.t||'',placeholder:'ex. Clôturer le crédit'},{k:'rn',l:'Étapes du rappel',type:'area',value:R.note||''},{k:'ra',l:'E-mail : destinataire',value:R.a||''},{k:'ro',l:'E-mail : objet',value:R.objet||''},{k:'rc',l:'E-mail : texte',type:'area',value:R.corps||''}],ok:e?'Enregistrer':'Ajouter'}).then(v=>{if(!v)return;
+const l=String(v.l||'').trim().slice(0,80);const tot=Math.round((+v.tot||0)*100)/100;const n=Math.round(+v.n||0);if(!l||!(tot>0)||!(n>=1&&n<=24)){uiAlert('Rien n’est enregistré : il faut un nom, un montant total et 1 à 24 mensualités.');return}
+const o=opts.find(o=>o.l===v.debut);const P=DB.params.proj;if(!Array.isArray(P.ech))P.ech=[];const x=e||{id:'ech'+Date.now().toString(36)};
+const same=e&&(e.mt||[]).length===n&&Math.abs((e.mt||[]).reduce((a,y)=>a+(+y||0),0)-tot)<0.005;x.l=l;if(!same)x.mt=echSplit(tot,n);if(o)x.debut=o.k;else if(!x.debut)x.debut=opts[3].k;x.jour=Math.max(1,Math.min(28,Math.round(+v.jour||1)));x.kw=String(v.kw||'').trim().toUpperCase().slice(0,40);
+const t=String(v.rt||'').trim().slice(0,80);x.rappel={t,note:String(v.rn||'').slice(0,3000),a:String(v.ra||'').trim().slice(0,120),objet:String(v.ro||'').trim().slice(0,200),corps:String(v.rc||'').slice(0,5000),fait:!!(e&&e.rappel&&e.rappel.fait)};
+if(!e)P.ech.push(x);echSave()})}
 function projDepPonct(y,m){return ((DB.params.proj||{}).depPonctuels||[]).filter(x=>+x.mois===m&&(!x.an||+x.an===y)).reduce((a,x)=>a+(+x.v||0),0)}
 function pocheLabel(p){return p.l+' '+(p.an||'')}
 function pocheSpent(id){const L=[];sBM().forEach(b=>{if(b.imp&&b.imp.lines)b.imp.lines.forEach((l,i)=>{if(l.poche===id)L.push({y:b.y,m:b.m,i,d:l.d,l:l.l,v:l.v})})});return{spent:L.reduce((a,x)=>a-x.v,0),lines:L}}
@@ -2929,6 +3012,7 @@ const d=n.getDate();if(d>=25||d<=5){const wm=d>=25?{y:cy,m:cm}:pv;const r=gardeC
 {const D=pendingBy(needsDest);const np=D.reduce((a,x)=>a+x.n,0);if(np)items.push({t:'Attribuer '+np+' prélèvement'+(np>1?'s':'')+(destNom()?' '+destNom():'')+' (PER ou AV)',s:D.map(x=>MS[x.m]+' '+String(x.y).slice(2)+' : '+x.n).join(' · ')+' — le suivi PER est incomplet tant qu\u2019ils ne sont pas attribués',go:"PO_M='"+ym(D[0].y,D[0].m)+"';PO_TODO=true;PG='more';SUB='poches';go('more');SUB='poches';rMore()",k:'warn'})}
 {if(cm===12&&!perEng(cy+1))items.push({t:'Définir l\u2019engagement PER '+(cy+1)+' et mettre à jour l\u2019IPS',s:'avant le dernier versement déductible'+((perEng(cy)||{}).note?' · '+(perEng(cy)||{}).note:''),go:"PG='more';SUB='fiscal';go('more');SUB='fiscal';rMore()",k:'warn'})}
 try{if(pinIsDefault())items.push({t:'Changer le code d\u2019accès',s:'le code d\u2019origine est encore en place',go:"PG='more';go('more');SUB='config';rMore()",k:'warn'})}catch(e){errNote(e,'todoList')}
+try{echTodo().forEach(o=>items.push({t:o.t,s:o.s,go:"PG='more';go('more');SUB='proj';rMore()",k:'warn'}))}catch(e){errNote(e,'todoList')}
 try{decTodo().forEach(o=>items.push({t:(o.s==='pret'?'Décision prête · ':'Décision à relire · ')+o.x.t,s:o.s==='pret'?'délai de réflexion terminé le '+frD(o.x.exec):'exécutée le '+frD(o.x.done)+' : écrire le bilan',go:"PG='more';go('more');SUB='decis';rMore()",k:o.s==='pret'?'info':'warn'}))}catch(e){errNote(e,'todoList')}
 try{fiscTodo(n).forEach(x=>items.push({t:(x.days<0?'Échéance dépassée · ':'')+x.f.l,s:(x.days<0?'prévu le '+x.f.d:x.days===0?'aujourd\u2019hui':'dans '+x.days+' jour'+(x.days>1?'s':'')+' ('+x.f.d+')')+(x.f.n?' · '+String(x.f.n).slice(0,60):''),go:"PG='more';go('more');viewGo('fiscal','act')",k:'warn'}))}catch(e){errNote(e,'todoList')}
 try{allocDue().forEach(d=>items.push({t:d.t,s:d.s,go:"go('invest');alwStart()",k:d.k==='ips'?'warn':'info'}))}catch(e){errNote(e,'todoList')}
@@ -3244,10 +3328,10 @@ ${(P.aides||[]).map((a,i)=>'<div class="pjrow"><div class="l1"><input class="inp
 ${(P.ponctuels||[]).map((p,i)=>'<div class="pjrow"><div class="l1"><input class="inp sm" value="'+esc(p.l)+'" onchange="pjSet(\'ponctuels.'+i+'.l\',this.value)"><span class="xdel" onclick="pjDel(\'ponctuels\','+i+')">×</span></div><div class="l2"><input class="inp sm mono" type="number" inputmode="decimal" value="'+p.v+'" onchange="pjSet(\'ponctuels.'+i+'.v\',+this.value||0)"><span class="k">€ · versé en</span><select class="inp sm" style="width:auto" onchange="pjSet(\'ponctuels.'+i+'.mois\',+this.value)">'+[1,2,3,4,5,6,7,8,9,10,11,12].map(k=>'<option value="'+k+'"'+(+p.mois===k?' selected':'')+'>'+ML[k]+'</option>').join('')+'</select></div></div>').join('')}
 <button class="btn btn-ghost xs" onclick="pjAdd('ponctuels')">+ Entrée ponctuelle</button>
 <div class="eyebrow" style="margin:12px 0 4px">Dépenses ponctuelles prévues</div><div style="font-size:var(--f1);color:var(--td);margin-bottom:6px">Ajoutées aux mois futurs sans budget saisi (vacances, gros achats).</div>
-${(P.depPonctuels||[]).map((p,i)=>'<div class="pjrow"><div class="l1"><input class="inp sm" value="'+esc(p.l)+'" onchange="pjSet(\'depPonctuels.'+i+'.l\',this.value)"><span class="xdel" onclick="pjDel(\'depPonctuels\','+i+')">×</span></div><div class="l2"><input class="inp sm mono" type="number" inputmode="decimal" value="'+p.v+'" onchange="pjSet(\'depPonctuels.'+i+'.v\',+this.value||0)"><span class="k">€ · en</span><select class="inp sm" style="width:auto" onchange="pjSet(\'depPonctuels.'+i+'.mois\',+this.value)">'+[1,2,3,4,5,6,7,8,9,10,11,12].map(k=>'<option value="'+k+'"'+(+p.mois===k?' selected':'')+'>'+ML[k]+'</option>').join('')+'</select><input class="inp sm mono" type="number" style="width:70px" value="'+(p.an||'')+'" onchange="pjSet(\'depPonctuels.'+i+'.an\',+this.value||0)"></div><label style="display:flex;align-items:center;gap:6px;font-size:var(--f1);color:var(--tm);margin-top:5px"><input type="checkbox" '+(p.rec?'checked':'')+' onchange="pjSet(\'depPonctuels.'+i+'.rec\',this.checked)">chaque année — reconduite automatiquement une fois le mois passé</label></div>').join('')}
+${(P.depPonctuels||[]).map((p,i)=>p.ech?echPocheRow(p):'<div class="pjrow"><div class="l1"><input class="inp sm" value="'+esc(p.l)+'" onchange="pjSet(\'depPonctuels.'+i+'.l\',this.value)"><span class="xdel" onclick="pjDel(\'depPonctuels\','+i+')">×</span></div><div class="l2"><input class="inp sm mono" type="number" inputmode="decimal" value="'+p.v+'" onchange="pjSet(\'depPonctuels.'+i+'.v\',+this.value||0)"><span class="k">€ · en</span><select class="inp sm" style="width:auto" onchange="pjSet(\'depPonctuels.'+i+'.mois\',+this.value)">'+[1,2,3,4,5,6,7,8,9,10,11,12].map(k=>'<option value="'+k+'"'+(+p.mois===k?' selected':'')+'>'+ML[k]+'</option>').join('')+'</select><input class="inp sm mono" type="number" style="width:70px" value="'+(p.an||'')+'" onchange="pjSet(\'depPonctuels.'+i+'.an\',+this.value||0)"></div><label style="display:flex;align-items:center;gap:6px;font-size:var(--f1);color:var(--tm);margin-top:5px"><input type="checkbox" '+(p.rec?'checked':'')+' onchange="pjSet(\'depPonctuels.'+i+'.rec\',this.checked)">chaque année — reconduite automatiquement une fois le mois passé</label></div>').join('')}
 <button class="btn btn-ghost xs" onclick="pjAdd('depPonctuels')">+ Dépense ponctuelle</button>
 <div style="font-size:var(--f1);color:var(--td);margin-top:8px">Les dépenses courantes théoriques viennent de tes lignes Budget, mois par mois. Une fois le mois créé dans Budget, c\u2019est lui qui fait foi : mets alors la dépense de vacances en « exceptionnel ».</div>
-</div></div>`;
+</div></div>${echHtml()}`;
 (()=>{const ipsT=DB.params.traj?DB.params.traj.epargneAn+DB.params.traj.employeur:0;let ct=0,cr=0;const labs=[],T=[],Rr=[],O=[];K.rows.forEach((r,i)=>{ct+=r.p.ep;labs.push(MS[r.m]);T.push(Math.round(ct));if(r.r.known){cr+=r.r.ep;Rr.push(Math.round(cr))}else Rr.push(null);O.push(Math.round(ipsT*(i+1)/12))});
 mkC('ch-proj',{type:'line',data:{labels:labs,datasets:[{data:T,borderColor:ACC(),backgroundColor:ACCA(.08),fill:true,tension:.3,pointRadius:2},{data:Rr,borderColor:'#3DDC97',backgroundColor:'rgba(61,220,151,.1)',fill:true,tension:.3,pointRadius:3,spanGaps:false},{data:O,borderColor:'#6B7488',borderDash:[5,4],pointRadius:0,fill:false}]},options:{plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fE(c.parsed.y)}}},scales:{x:{grid:{display:false},ticks:{font:{size:11}}},y:{ticks:{font:{size:11},callback:v=>Math.round(v/1000)+' k'}}}}})})()}
 
@@ -3572,6 +3656,23 @@ b.imp={done:true,lines:[a1,a2,c],t:{},bySub:{},unmatched:[]};GM_CACHE={};let F=f
 const ok1=g('Assurance auto').real===185&&g('Assurance Habitation').real==null&&g('Crédit auto').real===200&&!F.extra.length;
 b.imp.lines.push(h);GM_CACHE={};F=fxMatch(2031,3);const ok2=g('Assurance auto').real===185&&g('Assurance Habitation').real===20&&!F.extra.length;
 ok('Budget : deux assureurs auto le même mois restent sur « Assurance auto »',ok1&&ok2,JSON.stringify(F.lines.map(x=>[x.base,x.real])))}catch(e){ok('Budget v165',false,String(e&&e.message||e))}finally{DB=sv;GM_CACHE={}}})();
+// v166 · paiements en plusieurs fois (données fictives)
+(()=>{const sv=DB;try{DB=defDB();ensure();GM_CACHE={};DB.bm=DB.bm.filter(x=>x.y<2031);DB.bm.push(Object.assign(defBM(2031,4),{ch:[{l:'Courses',v:300}],ex:[{l:'Autre exceptionnel',v:50}]}));
+DB.params.proj.ech=[{id:'echtest',l:'Achat fictif',mt:echSplit(300.02,3),debut:'2031-04',jour:5,kw:'PRETEUR FICTIF',rappel:{t:'Clore le compte fictif',note:'étape',a:'contact@exemple.fr',objet:'Objet',corps:'Texte',fait:false}}];
+echSync();const P=DB.params.proj;const gen=P.depPonctuels.filter(d=>d.ech==='echtest');const b=gBM(2031,4);const ex=b.ex.filter(x=>x.ech);
+const ok1=gen.length===3&&gen.map(d=>d.v).join('/')==='100/100/100.02'&&gen[0].mois===4&&gen[2].mois===6&&ex.length===1&&ex[0].ech==='echtest_1'&&ex[0].match==='PRETEUR FICTIF'&&b.ex.length===2&&echRappelD(P.ech[0])==='2031-06-06';
+const b2=echSync()===false;
+// premier prélèvement vu un mois plus tôt : proposition, puis décalage
+b.imp={done:true,lines:[{d:'2031-04-05',l:'PRLV SEPA PRETEUR FICTIF',v:-100,t:'variable',s:'Divers'}],t:{},bySub:{},unmatched:[]};DB.bm.push(Object.assign(defBM(2031,3),{ch:[],imp:{done:true,lines:[{d:'2031-03-05',l:'PRLV SEPA PRETEUR FICTIF',v:-100,t:'variable',s:'Divers'}],t:{},bySub:{},unmatched:[]}}));
+echSync();const L=echLines();const M=echMatch(P.ech[0],L);const h=echHint(P.ech[0],M,echLastImport(L));const ok3=M.length===2&&M[0].l.d==='2031-03-05'&&h&&h.d===-1&&gBM(2031,3).imp.lines[0].poche==='echtest_1'&&b.imp.lines[0].poche==='echtest_2';
+P.ech[0].debut='2031-03';echSync();const ok4=echRappelD(P.ech[0])==='2031-05-06'&&!echHint(P.ech[0],echMatch(P.ech[0],echLines()),'2031-04-05')&&gBM(2031,3).ex.some(x=>x.ech==='echtest_1')&&b.ex.filter(x=>x.ech).map(x=>x.ech).join()==='echtest_2';
+// mois clos intouché ; suppression : tout disparaît des mois non clos
+gBM(2031,3).cl=true;P.ech=[];echSync();const ok5=!P.depPonctuels.some(d=>d.ech)&&!b.ex.some(x=>x.ech)&&gBM(2031,3).ex.some(x=>x.ech)&&!b.imp.lines[0].poche&&b.ex.length===1;
+ok('Paiement en plusieurs fois : poches, budget du mois, pointage, décalage',ok1&&b2&&ok3&&ok4&&ok5,[ok1,b2,ok3,ok4,ok5].join('/'))}catch(e){ok('Paiement en plusieurs fois',false,String(e&&e.message||e))}finally{DB=sv;GM_CACHE={}}})();
+(()=>{const sv=DB;try{DB=defDB();ensure();DB.params.proj.ech=[{id:'echold',l:'Ancien <b>achat</b>',mt:[10,10],debut:'2020-01',jour:5,kw:'X',rappel:{t:'Rappel <i>fictif</i>',note:'',a:'',objet:'',corps:'',fait:false}}];echSync();
+const T=echTodo().filter(x=>/Rappel/.test(x.t));const H=echHtml();const ok1=T.length===1&&/2020/.test(T[0].s)&&H.includes('Ancien &lt;b&gt;achat')&&!H.includes('<i>fictif');DB.params.proj.ech[0].rappel.fait=true;const ok2=!echTodo().some(x=>/Rappel/.test(x.t));
+const d0=defDB();DB=d0;ensure();echSync();const ok3=DB.params.proj.ech===undefined;
+ok('Paiement en plusieurs fois : rappel dans « À faire » à sa date, textes échappés',ok1&&ok2&&ok3&&echSplit(640.54,3).join('/')==='213.51/213.51/213.52',[ok1,ok2].join('/'))}catch(e){ok('Rappel échéancier',false,String(e&&e.message||e))}finally{DB=sv;GM_CACHE={}}})();
 return results}
 function rAutotestPage(el){el.innerHTML='<button class="backlink" onclick="SUB=\'hub\';rMore()">‹ Plus</button><div class="pagetitle">Autotest</div><div class="card"><div class="card-b" style="font-size:var(--f3);line-height:1.55">Quinze scénarios de calcul rejoués sur des données de test — <b>jamais sur ta base</b>. À lancer après chaque mise à jour de l\u2019app : tout doit être vert. Si une ligne est rouge, envoie-moi une capture.</div></div><div id="selftest-out">'+rSelfTest()+'</div><button class="btn btn-ghost sm wide" style="margin-top:10px" onclick="document.getElementById(\'selftest-out\').innerHTML=rSelfTest()">↻ Relancer</button><div style="text-align:center;margin-top:16px;font-size:var(--f1);color:var(--td)">Version '+VERSION+' · '+VTAG+'</div>'}
 function rSelfTest(){const R=runSelfTests();const nOk=R.filter(r=>r.ok).length;
