@@ -499,7 +499,7 @@ const nM=(y,m)=>m===12?{y:y+1,m:1}:{y,m:m+1};
 const mLbl=(y,m)=>MS[m]+' '+(y-2000);
 const COLORS=['#D4AF4A','#8FA3C8','#ECE6D6','#7FA9A3','#C2A878','#C98F8F','#D98A7A','#AAB2C4'];
 const YRS=[2025,2026,2027,2028];
-const VERSION='v177';const VTAG='page Garde rangée en sections (le mois, à faire, heures et salaire), explications repliées derrière « Comprendre »';
+const VERSION='v178';const VTAG='pages du menu Plus : les longues explications se replient derrière « Comprendre », la première phrase reste visible';
 
 function defCh(){return[{l:'Loyer',v:0},{l:'Frais divers',v:0}]}
 function defRev(){return[]}
@@ -971,6 +971,14 @@ return'<div class="card"><div class="card-h"><span style="flex:1">'+t+'<span sty
 (G.map(o=>ed?editRow(o.c,o.i):readRow(o.c,o.i)).join('')||'<div class="empty">Aucune charge</div>')+
 (ed?'<div style="font-size:var(--f1);color:var(--td);margin-top:6px">F = fixe · V = variable (touche pour changer de groupe) · M+n = sort du compte n mois plus tard (base cash)</div><div class="row" style="margin-top:9px"><input class="inp sm" id="nc-l-'+k+'" placeholder="Nouvelle charge"><input class="inp sm mono" id="nc-v-'+k+'" type="number" inputmode="decimal" placeholder="€" style="width:82px"><button class="btn btn-ghost sm" onclick="var l=document.getElementById(\'nc-l-'+k+'\').value.trim();if(!l)return;gOBM(bY,bM).ch.push({l,v:+document.getElementById(\'nc-v-'+k+'\').value||0'+(k==='f'?',fixe:true':'')+'});save();rBudget()">+</button></div>':'')+'</div></div>'};
 return grp('f','Charges fixes','loyer, crèche, abonnements… elles reviennent chaque mois',L.filter(o=>o.c.fixe))+grp('v','Charges variables','plafonds du mois : courses, restaurants, loisirs…',L.filter(o=>!o.c.fixe))}
+
+/* v178 · pages de Plus : longues explications repliées, la première phrase reste visible */
+const FOLD_SKIP=['guide','autotest','notes','decis'];
+function foldLong(root){if(!root||FOLD_SKIP.includes(SUB)||SUB==='hub')return 0;let n=0;
+const ok=e=>[...e.children].every(c=>/^(B|I|EM|STRONG|SPAN|SMALL|BR|CODE)$/.test(c.tagName)&&!c.querySelector('button,input,select,a,textarea'));
+[...root.querySelectorAll('div,p')].forEach(e=>{if(e.closest('details,summary,.card-h,.al,.hub-g,#sheet')||e.querySelector('button,input,select,a,textarea,details,canvas,svg,table,b,strong'))return;if(!ok(e))return;const t=(e.textContent||'').replace(/\s+/g,' ').trim();if(t.length<200)return;
+let m=t.match(/^.{25,170}?[.!?:](?=\s)/);let first=m?m[0]:t.slice(0,140).replace(/\s+\S*$/,'')+'…';if(first.length>=t.length-15)return;
+const full=e.innerHTML;e.innerHTML='';const v=document.createElement('span');v.textContent=first;const d=document.createElement('details');d.style.marginTop='3px';d.innerHTML='<summary style="cursor:pointer;color:var(--tm);font-size:var(--f1)">Comprendre</summary><div style="margin-top:3px">'+full+'</div>';e.appendChild(v);e.appendChild(d);n++});return n}
 /* ---- accueil v2 : composants ---- */
 function g3(label,val,sub,pct,cls,right){return'<div class="g3"><div class="row rb"><span class="gl">'+label+'</span><span class="gv mono '+(cls||'')+'">'+val+'</span></div><div class="gauge-track" style="margin-top:5px"><div class="gauge-fill '+(cls==='up'?'ok':cls==='dn'?'bad':'')+'" style="width:'+Math.max(0,Math.min(100,Math.round(pct)))+'%"></div></div><div class="row rb gs"><span>'+(sub||'')+'</span><span>'+(right||'')+'</span></div></div>'}
 // baromètre : demi-cadran, zones colorées [{to,c}] en fraction 0..1, aiguille en fraction 0..1
@@ -3975,6 +3983,7 @@ ok('Rangement (v170) : Projection allégée, pages Poches et paiements, Voiture 
 try{const J=DB.params.journal||[];const jl=J.length;const P={depPonctuels:[{id:'pt172',l:'Fête test',v:100,mois:12,an:2020,rec:true,jour:'2020-12-24'}]};pocheRoll(P,2021*12+1);const nw=P.depPonctuels.find(x=>x.id==='pt172_2021');ok('v172 · reconduction annuelle : la date de l’événement passe à l’année suivante',!!nw&&nw.jour==='2021-12-24',nw?nw.jour:'absente');if(DB.params.journal)DB.params.journal.length=jl}catch(e){ok('v172 · reconduction de la date',false,String(e))}
 try{const PP=DB.params.proj=DB.params.proj||{};const keep=PP.depPonctuels;PP.depPonctuels=[{id:'pt172b',l:'Fête frise',v:50,mois:3,an:2031,jour:'2031-03-14'}];const h=homeFrise(2031,3);PP.depPonctuels=keep;ok('v172 · la frise du mois montre la date d’une poche',h.indexOf('Fête frise')>=0&&h.indexOf('>14</span>')>=0)}catch(e){ok('v172 · frise et poche',false,String(e))}
 try{const h=budgetChargesHtml({ch:[{l:'Loyer test',v:1000,fixe:true},{l:'Courses test',v:400}]});ok('v173 · charges du budget rangées en fixes et variables, avec leurs totaux',h.indexOf('Charges fixes')>=0&&h.indexOf('Charges variables')>=0&&h.indexOf(f$(1000)+' €')>=0&&h.indexOf(f$(400)+' €')>=0,'')}catch(e){ok('v173 · charges du budget',false,String(e))}
+try{const r=document.createElement('div');r.innerHTML='<div>Phrase courte qui reste visible pour le test. Puis une longue suite de texte explicatif qui sert seulement à dépasser le seuil de deux cents caractères afin que la fonction replie ce paragraphe derrière le mot Comprendre.</div><div>Court.</div>';const k=SUB;SUB='proj';const n=foldLong(r);SUB=k;ok('v178 · une longue explication se replie, la première phrase reste visible',n===1&&r.querySelector('details')&&r.textContent.indexOf('Phrase courte qui reste visible pour le test.')===0,'')}catch(e){ok('v178 · repli des explications',false,String(e))}
 return results}
 function rAutotestPage(el){el.innerHTML='<button class="backlink" onclick="SUB=\'hub\';rMore()">‹ Plus</button><div class="pagetitle">Autotest</div><div class="card"><div class="card-b" style="font-size:var(--f3);line-height:1.55">Quinze scénarios de calcul rejoués sur des données de test — <b>jamais sur ta base</b>. À lancer après chaque mise à jour de l\u2019app : tout doit être vert. Si une ligne est rouge, envoie-moi une capture.</div></div><div id="selftest-out">'+rSelfTest()+'</div><button class="btn btn-ghost sm wide" style="margin-top:10px" onclick="document.getElementById(\'selftest-out\').innerHTML=rSelfTest()">↻ Relancer</button><div style="text-align:center;margin-top:16px;font-size:var(--f1);color:var(--td)">Version '+VERSION+' · '+VTAG+'</div>'}
 function rSelfTest(){const R=runSelfTests();const nOk=R.filter(r=>r.ok).length;
@@ -3992,7 +4001,7 @@ function viewGo(sub,v){SUB=sub;VW[sub]=v;rMore();try{window.scrollTo(0,0)}catch(
 function viewApply(){const V=VIEWS[SUB];if(!V)return;const el=document.getElementById('pg-more');if(!el)return;const cur=VW[SUB]||V.def;
 [...el.children].forEach(c=>{if(!c.classList||!c.classList.contains('card'))return;const h=c.querySelector(':scope>.card-h');const t=(h?h.textContent:'').trim().toLowerCase().replace(/\u2019/g,"'");if(V.map(t)!==cur)c.style.display='none'});
 const pt=el.querySelector(':scope>.pagetitle');if(pt&&!el.querySelector(':scope>.vtabs')){const d=document.createElement('div');d.className='segtabs vtabs';d.style.marginBottom='12px';d.innerHTML=V.tabs.map(x=>'<button class="'+(x[0]===cur?'on':'')+'" onclick="viewGo(\''+SUB+'\',\''+x[0]+'\')">'+x[1]+'</button>').join('');pt.after(d)}}
-function rMore(){rMore0();viewApply();try{deskLayout()}catch(e){errNote(e,'rMore')}try{pinMigSave()}catch(e){errNote(e,'rMore')}}
+function rMore(){rMore0();viewApply();try{foldLong(document.getElementById('pg-more'))}catch(e){errNote(e,'foldLong')}try{deskLayout()}catch(e){errNote(e,'rMore')}try{pinMigSave()}catch(e){errNote(e,'rMore')}}
 function rMore0(){
 const el=document.getElementById('pg-more');
 if(SUB==='hub'){
