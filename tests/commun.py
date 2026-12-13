@@ -63,7 +63,7 @@ OUVRIR_SANS_CODE = "()=>{document.getElementById('lock').style.display='none';do
 VUES = [
     ['accueil', "go('home')"], ['budget', "go('budget')"], ['invest', "go('invest')"], ['garde', "go('garde')"],
 ] + [['plus/' + s, "PG='more';go('more');SUB='%s';rMore()" % s] for s in
-     ['hub', 'fiscal', 'proj', 'cap', 'recur', 'recv', 'decis', 'analyses', 'notes', 'gouv', 'rules', 'perso', 'donnees', 'config', 'guide', 'import', 'poches']]
+     ['hub', 'fiscal', 'proj', 'pk', 'vt', 'cap', 'recur', 'recv', 'decis', 'analyses', 'notes', 'gouv', 'rules', 'perso', 'donnees', 'config', 'guide', 'import', 'poches']]
 
 
 def _servir(corps, genre):
