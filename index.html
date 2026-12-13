@@ -500,7 +500,7 @@ const nM=(y,m)=>m===12?{y:y+1,m:1}:{y,m:m+1};
 const mLbl=(y,m)=>MS[m]+' '+(y-2000);
 const COLORS=['#D4AF4A','#8FA3C8','#ECE6D6','#7FA9A3','#C2A878','#C98F8F','#D98A7A','#AAB2C4'];
 const YRS=[2025,2026,2027,2028];
-const VERSION='v181';const VTAG='six pages de Plus rangées en sections : Impôt et PER, Remboursements, Gouvernance, Poches et paiements, Analyses, Sauvegardes';
+const VERSION='v182';const VTAG='la mise à jour commence par « Avant de commencer » : relevé, achats à pointer, nounou, balayage, avec leur état';
 
 function defCh(){return[{l:'Loyer',v:0},{l:'Frais divers',v:0}]}
 function defRev(){return[]}
@@ -980,6 +980,19 @@ const ok=e=>[...e.children].every(c=>/^(B|I|EM|STRONG|SPAN|SMALL|BR|CODE)$/.test
 [...root.querySelectorAll('div,p')].forEach(e=>{if(e.closest('details,summary,.card-h,.al,.hub-g,#sheet,.pillselect,[onclick]')||e.matches('.pillselect,[onclick]')||e.querySelector('[onclick]')||e.querySelector('button,input,select,a,textarea,details,canvas,svg,table,b,strong'))return;if(!ok(e))return;const t=(e.textContent||'').replace(/\s+/g,' ').trim();if(t.length<200)return;
 let m=t.match(/^.{25,170}?[.!?:](?=\s)/);let first=m?m[0]:t.slice(0,140).replace(/\s+\S*$/,'')+'…';if(first.length>=t.length-15)return;
 const full=e.innerHTML;e.innerHTML='';const v=document.createElement('span');v.textContent=first;const d=document.createElement('details');d.style.marginTop='3px';d.innerHTML='<summary style="cursor:pointer;color:var(--tm);font-size:var(--f1)">Comprendre</summary><div style="margin-top:3px">'+full+'</div>';e.appendChild(v);e.appendChild(d);n++});return n}
+
+/* v182 · mise à jour : ce qu'il vaut mieux avoir fait avant de saisir les soldes */
+function wizAvant(y,m){const L=[];const td=new Date();const cur=td.getFullYear()===y&&td.getMonth()+1===m;
+try{const mr=monthReal(y,m);const ok=!!(mr&&mr.imp);L.push({t:'Relevé importé',s:ok?'le '+frD(mr.imp.at.slice(0,10))+' · '+mr.imp.n+' lignes'+(cur?' · à réimporter en fin de mois pour avoir tout le mois':''):'pas encore importé pour '+ML[m].toLowerCase(),e:ok?'ok':'todo',go:"wizClose();PG='more';go('more');SUB='import';rMore()",b:ok?'Réimporter':'Importer'})}catch(e){errNote(e,'wizAvant')}
+try{const n=pkTodoAll().reduce((a,o)=>a+(parseInt(o.t,10)||1),0);L.push({t:'Achats pointés',s:n?n+' ligne'+(n>1?'s':'')+' à traiter : poches, lignes à qualifier, achats à passer en revue':'rien à traiter',e:n?'todo':'ok',go:'wizClose();pkFirst()',b:n?'Traiter':''})}catch(e){errNote(e,'wizAvant')}
+try{const gc=gardeCost(y,m);if(!gc.before&&!gc.after){const st=gardeTrack(y,m);const ok=!!(st.paid&&st.decl&&st.fiche);const tot=cur&&td.getDate()<20;const miss=[st.paid?'':'salaire',st.decl?'':'déclaration',st.fiche?'':'fiche'].filter(Boolean);L.push({t:'Nounou payée et déclarée',s:ok?'salaire, déclaration et fiche faits':tot?'à partir du 20 · '+fE(gc.toPay)+' à verser':'reste : '+miss.join(', ')+' · '+fE(gc.toPay)+' à verser',e:ok?'ok':tot?'wait':'todo',go:'wizClose();gY='+y+';gM='+m+";go('garde')",b:ok||tot?'':'Ouvrir'})}}catch(e){errNote(e,'wizAvant')}
+try{const A=virementActive();if(A.active){const R=balayageFor(y,m);const v=DB.virement[ym(y,m)]||'planifie';const tot=todayKey()<R.dJ;L.push({t:'Balayage du '+R.jour,s:v==='fait'?fE(R.amt)+' virés':v==='reporte'?'reporté':tot?'le '+R.jour+' · environ '+fE(R.amt):'à faire : environ '+fE(R.amt)+' vers le '+(R.mode==='pea'?'PEA':'Livret A'),e:v==='fait'||v==='reporte'?'ok':tot?'wait':'todo',go:"wizClose();go('home')",b:v==='fait'||v==='reporte'||tot?'':'Ouvrir'})}}catch(e){errNote(e,'wizAvant')}
+return L}
+function wizAvantHtml(y,m){const L=wizAvant(y,m);const todo=L.filter(x=>x.e==='todo').length;const C={ok:'var(--up)',todo:'var(--gold)',wait:'var(--td)'},S={ok:'✓',todo:'•',wait:'…'};
+if(L.length&&L.every(x=>x.e==='ok'))return'<div class="wiz-q">Tout est prêt</div><div class="al alg" style="margin-top:10px">'+L.map(x=>esc(x.t).toLowerCase()).join(', ')+'.</div><div class="wiz-ref" style="margin-top:14px">Tu peux saisir tes soldes.</div>';
+return'<div class="wiz-q">'+(todo?todo+' chose'+(todo>1?'s':'')+' à faire d’abord':'Rien à faire d’abord')+'</div><div class="wiz-where">Pour une mise à jour propre. Rien n’est bloquant : « Continuer » passe à la saisie des soldes.</div>'+
+L.map(x=>'<div class="row" style="gap:12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:flex-start"><span style="flex:none;width:26px;height:26px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-weight:700;'+(x.e==='todo'?'background:var(--gold);color:var(--onAcc)':'border:1.5px solid '+C[x.e]+';color:'+C[x.e])+'">'+S[x.e]+'</span><span style="flex:1;min-width:0"><b style="font-size:var(--f4)">'+esc(x.t)+'</b><div style="font-size:var(--f2);color:var(--tm);margin-top:2px">'+esc(x.s)+'</div></span>'+(x.b?'<button class="btn '+(x.e==='todo'?'btn-gold':'btn-ghost')+' sm" style="flex:none" onclick="'+x.go+'">'+x.b+'</button>':'')+'</div>').join('')+
+'<div class="wiz-ref" style="margin-top:12px">Un geste t’emmène sur son écran. Touche de nouveau « MÀJ » pour revenir ici : ce que tu as saisi est gardé.</div>'}
 /* ---- accueil v2 : composants ---- */
 function g3(label,val,sub,pct,cls,right){return'<div class="g3"><div class="row rb"><span class="gl">'+label+'</span><span class="gv mono '+(cls||'')+'">'+val+'</span></div><div class="gauge-track" style="margin-top:5px"><div class="gauge-fill '+(cls==='up'?'ok':cls==='dn'?'bad':'')+'" style="width:'+Math.max(0,Math.min(100,Math.round(pct)))+'%"></div></div><div class="row rb gs"><span>'+(sub||'')+'</span><span>'+(right||'')+'</span></div></div>'}
 // baromètre : demi-cadran, zones colorées [{to,c}] en fraction 0..1, aiguille en fraction 0..1
@@ -1060,7 +1073,7 @@ function wizStartFor(y,m){
 WZ.y=y;WZ.m=m;WZ.step=0;
 gOBM(y,m);const im=gOIM(y,m);syncMonth(gBM(y,m));
 const v2w=isV2(y,m);const nx=nM(y,m);WZ.py=v2w?nx.y:y;WZ.pm=v2w?nx.m:m;
-WZ.steps=[{t:'soldes'}];
+WZ.steps=(isV2(y,m)?[{t:'avant'}]:[]).concat([{t:'soldes'}]);
 im.supports.forEach((s,i)=>{if((s.owner||'moi')!=='cash')WZ.steps.push({t:'sup',i})});
 if(DB.params&&DB.params.proj&&(DB.params.proj.ponctuels||[]).some(p=>/employeur|pee|perco|particip|abond/i.test(p.l)&&+p.mois===m))WZ.steps.push({t:'employeur'});
 WZ.steps.push({t:'contribs'},{t:'revenus'},{t:'charges'},{t:'excep'});{const bk=ym(y,m);const B=(DB.fp&&DB.fp.fisc&&DB.fp.fisc.bulletins)||{};if(!B[bk]||!B[bk].net)WZ.steps.push({t:'bulletin'})}WZ.steps.push({t:'recap'});if(v2w)gOBM(WZ.py,WZ.pm);
@@ -1081,7 +1094,8 @@ const cm=gOBM(WZ.y,WZ.m);const im=gOIM(WZ.y,WZ.m);const cmP=gOBP();const PLAN=(W
 const pv=pM(WZ.y,WZ.m);const pvB=gBM(pv.y,pv.m);const pvI=gIM(pv.y,pv.m);
 const stepN='Étape '+(WZ.step+1)+' / '+WZ.steps.length;
 
-if(st.t==='soldes'&&isV2(WZ.y,WZ.m)){const mr=monthReal(WZ.y,WZ.m);
+if(st.t==='avant'){body.innerHTML='<div class="wiz-step-eyebrow">'+stepN+' · Avant de commencer</div>'+wizAvantHtml(WZ.y,WZ.m)}
+else if(st.t==='soldes'&&isV2(WZ.y,WZ.m)){const mr=monthReal(WZ.y,WZ.m);
 body.innerHTML=`<div class="wiz-step-eyebrow">${stepN} · Import + solde</div>
 <div class="wiz-q">Relevé et solde de fin de mois</div>
 <div class="wiz-where">📍 BoursoBank → export CSV, puis total CC + Livret A + LDDS</div>
@@ -3988,6 +4002,7 @@ try{const h=budgetChargesHtml({ch:[{l:'Loyer test',v:1000,fixe:true},{l:'Courses
 try{const r=document.createElement('div');r.innerHTML='<div>Phrase courte qui reste visible pour le test. Puis une longue suite de texte explicatif qui sert seulement à dépasser le seuil de deux cents caractères afin que la fonction replie ce paragraphe derrière le mot Comprendre.</div><div>Court.</div>';const k=SUB;SUB='proj';const n=foldLong(r);SUB=k;ok('v178 · une longue explication se replie, la première phrase reste visible',n===1&&r.querySelector('details')&&r.textContent.indexOf('Phrase courte qui reste visible pour le test.')===0,'')}catch(e){ok('v178 · repli des explications',false,String(e))}
 try{const r=document.createElement('div');r.innerHTML='<div class="pillselect">'+'<span onclick="void 0">Série de test numéro un</span>'.repeat(12)+'</div>';const k=SUB;SUB='perso';const n=foldLong(r);SUB=k;ok('v179 · le repli des explications ne touche jamais un bloc cliquable',n===0&&!r.querySelector('details'),'')}catch(e){ok('v179 · repli et blocs cliquables',false,String(e))}
 try{const k=HTAB;let old=null;try{old=localStorage.getItem('hft7_htab')}catch(e){}HTAB=null;try{localStorage.setItem('hft7_htab',JSON.stringify({d:todayKey(),t:'traj'}))}catch(e){}const a=hTab();try{localStorage.setItem('hft7_htab',JSON.stringify({d:'2000-01-01',t:'traj'}))}catch(e){}const b=hTab();const def=new Date().getDate()<=5?'traj':'mois';try{if(old==null)localStorage.removeItem('hft7_htab');else localStorage.setItem('hft7_htab',old)}catch(e){}HTAB=k;ok('v180 · l’onglet de l’accueil est retenu pour la journée seulement',a==='traj'&&b===def,a+' / '+b)}catch(e){ok('v180 · onglet retenu',false,String(e))}
+try{const L=wizAvant(2031,5);const h=wizAvantHtml(2031,5);ok('v182 · la mise à jour liste ce qu’il vaut mieux faire avant, sans rien bloquer',Array.isArray(L)&&L.length>=2&&L.every(x=>['ok','todo','wait'].includes(x.e))&&typeof h==='string'&&h.length>50,L.map(x=>x.e).join(','))}catch(e){ok('v182 · avant de commencer',false,String(e))}
 return results}
 function rAutotestPage(el){el.innerHTML='<button class="backlink" onclick="SUB=\'hub\';rMore()">‹ Plus</button><div class="pagetitle">Autotest</div><div class="card"><div class="card-b" style="font-size:var(--f3);line-height:1.55">Quinze scénarios de calcul rejoués sur des données de test — <b>jamais sur ta base</b>. À lancer après chaque mise à jour de l\u2019app : tout doit être vert. Si une ligne est rouge, envoie-moi une capture.</div></div><div id="selftest-out">'+rSelfTest()+'</div><button class="btn btn-ghost sm wide" style="margin-top:10px" onclick="document.getElementById(\'selftest-out\').innerHTML=rSelfTest()">↻ Relancer</button><div style="text-align:center;margin-top:16px;font-size:var(--f1);color:var(--td)">Version '+VERSION+' · '+VTAG+'</div>'}
 function rSelfTest(){const R=runSelfTests();const nOk=R.filter(r=>r.ok).length;
