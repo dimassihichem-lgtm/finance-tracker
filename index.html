@@ -489,7 +489,7 @@ const nM=(y,m)=>m===12?{y:y+1,m:1}:{y,m:m+1};
 const mLbl=(y,m)=>MS[m]+' '+(y-2000);
 const COLORS=['#E5C36A','#6EA8FE','#3FCF8E','#A78BFA','#4FD1E0','#F286B7','#F0716F','#98A2BC'];
 const YRS=[2025,2026,2027,2028];
-const VERSION='v166';const VTAG='Paiements en plusieurs fois : mensualités dans la projection et le budget du mois, décalage d\u2019un mois en un geste, rappel avec e-mail prêt';
+const VERSION='v167';const VTAG='Voiture et prêt : patrimoine global affiché à côté du patrimoine financier, valeur de la voiture (courbe + valeur de marché, rappel 2 fois par an), fin du prêt dans la projection';
 
 function defCh(){return[{l:'Loyer',v:0},{l:'Frais divers',v:0}]}
 function defRev(){return[]}
@@ -896,7 +896,7 @@ const stateCls=!curB?'tag-gold':curB.cl?'tag-up':'chip';
 
 el.innerHTML=`
 <div class="hero">
-  <div class="eyebrow">Patrimoine total</div>
+  <div class="eyebrow">${(vtGet()||dtList().length)?'Patrimoine financier':'Patrimoine total'}</div>
   <div class="hv">${f$(Math.round(patri))}<small> €</small></div>
   <div class="hsub">
     <span class="chip ${gain>=0?'tag-up':'tag-dn'}" title="vs fin ${prev?MS[prev.m]:'M-1'}">${gain>=0?'▲':'▼'} ${fE(Math.abs(Math.round(gain)))}${patriP>0?' ('+(gain>=0?'+':'−')+Math.abs(gain/patriP*100).toFixed(1).replace('.',',')+' %)':''} vs ${prev?MS[prev.m]:'M-1'}</span>
@@ -904,6 +904,7 @@ el.innerHTML=`
 return'<span class="chip '+(d>=0?'tag-up':'tag-dn')+'" title="vs fin '+MS[f0.m]+' '+f0.y+'">'+(d>=0?'▲':'▼')+' '+fE(Math.abs(d))+' ('+(d>=0?'+':'−')+Math.abs(Math.round(d/p0*100))+' %) vs '+(idx-j===6?'il y a 6 mois':MS[f0.m]+' '+f0.y)+'</span>'})()}
   </div>
   <div style="font-size:var(--f1);color:var(--td);margin-top:6px">${last?MS[last.m]+' '+last.y+' · cash '+fE(last.cashFin||0)+' (compte + livrets) · investi '+fE(Math.max(0,patri-(last.cashFin||0)))+' (PEA, PEE, PER, AV)':''}</div>
+  ${(()=>{if(!last||!(vtGet()||dtList().length))return'';let G=null;try{G=patriGlobal(last,lastI)}catch(e){errNote(e,'patriGlobal');return''}return'<div onclick="vtGo()" style="cursor:pointer;margin-top:10px;padding-top:9px;border-top:1px solid var(--line)"><div class="row rb" style="align-items:baseline"><span style="font-size:var(--f2)">Patrimoine global</span><b class="mono" style="font-size:var(--f5)">'+fE(Math.round(G.tot))+'</b></div><div style="font-size:var(--f1);color:var(--td);margin-top:2px">financier'+(G.voit?' + voiture ≈ '+fE(G.voit):'')+(G.dette?' − prêt '+fE(Math.round(G.dette)):'')+' · hors Cap et IPS ›</div></div>'})()}
   <div class="spark"><canvas id="ch-spark"></canvas></div>
 </div>
 ${capHome()}
@@ -2926,6 +2927,85 @@ const o=opts.find(o=>o.l===v.debut);const P=DB.params.proj;if(!Array.isArray(P.e
 const same=e&&(e.mt||[]).length===n&&Math.abs((e.mt||[]).reduce((a,y)=>a+(+y||0),0)-tot)<0.005;x.l=l;if(!same)x.mt=echSplit(tot,n);if(o)x.debut=o.k;else if(!x.debut)x.debut=opts[3].k;x.jour=Math.max(1,Math.min(28,Math.round(+v.jour||1)));x.kw=String(v.kw||'').trim().toUpperCase().slice(0,40);
 const t=String(v.rt||'').trim().slice(0,80);x.rappel={t,note:String(v.rn||'').slice(0,3000),a:String(v.ra||'').trim().slice(0,120),objet:String(v.ro||'').trim().slice(0,200),corps:String(v.rc||'').slice(0,5000),fait:!!(e&&e.rappel&&e.rappel.fait)};
 if(!e)P.ech.push(x);echSave()})}
+/* ===== v167 · VOITURE ET PRÊT (affichage seulement) =====
+   params.voiture = {l,prix,achat:'AAAA-MM',mec:'AAAA-MM',km,kmAn,courbe:[décote par année d'âge],marche:[{v,d:'AAAA-MM-JJ',km}]}
+   params.dettes  = [{id,l,mens,taux,crd,crdA:'AAAA-MM',jour,debut:'AAAA-MM',fin:'AAAA-MM',poste}]
+   Patrimoine global = patrimoine financier + valeur de la voiture − capital restant dû. Rien d'autre ne change :
+   épargne, budget, Cap, IPS et balayage restent sur le patrimoine financier ; la mensualité reste une dépense.
+   Seul effet de calcul : le poste lié au prêt sort de la projection (mois sans budget) après la dernière échéance.
+   Aucune donnée personnelle ici : les valeurs arrivent par fichier correctif ou par saisie. */
+const VT_COURBE=[0.20,0.15,0.12,0.10,0.07,0.06,0.05];
+function dtList(){return(DB.params&&Array.isArray(DB.params.dettes))?DB.params.dettes.filter(d=>d&&typeof d==='object'&&+d.mens>0):[]}
+function dtIdx(x){const m=/^(\d{4})-(\d{2})/.exec(String(x||''));return m?(+m[1])*12+(+m[2]):0}
+function dtYM(t){const y=Math.floor((t-1)/12);return{y,m:t-y*12}}
+function dtCrdAfter(d,t){const a=dtIdx(d.crdA),s=dtIdx(d.debut),f=dtIdx(d.fin),r=(+d.taux||0)/1200,M=+d.mens||0;if(!a||!s||!f||!M)return 0;if(t<s-1||t>=f)return 0;let c=+d.crd||0;
+if(t>=a){for(let k=a+1;k<=t;k++){c=Math.max(0,c-(M-c*r))}}else{for(let k=a;k>t;k--){c=(c+M)/(1+r)}}return Math.round(c*100)/100}
+function dtCap(d,t){const s=dtIdx(d.debut),f=dtIdx(d.fin);if(!s||!f||t<s||t>f)return 0;const p=dtCrdAfter(d,t-1);if(t===f)return p;return Math.round(Math.min(p,Math.max(0,(+d.mens||0)-p*(+d.taux||0)/1200))*100)/100}
+function dtJour(d){return Math.max(1,Math.min(28,Math.round(+d.jour||1)))}
+// capital restant dû à la fin du mois (ou aujourd'hui pour le mois en cours, avant l'échéance si elle n'est pas passée)
+function dtDebtAt(y,m){const t=y*12+m;const tk=todayKey();return dtList().reduce((a,d)=>a+((ym(y,m)+'-'+p2(dtJour(d)))<=tk?dtCrdAfter(d,t):dtCrdAfter(d,t-1)),0)}
+// projection (mois sans budget) : le poste lié sort après la dernière échéance
+function dtPosteAdj(t,lines){let a=0;dtList().forEach(d=>{if(!d.poste)return;const f=dtIdx(d.fin);if(!f||t<=f)return;const c=(lines||[]).find(c=>c&&c.fixe&&c.l===d.poste);if(c)a+=+c.v||0});return a}
+function vtGet(){const v=DB.params&&DB.params.voiture;return(v&&typeof v==='object'&&+v.prix>0&&dtIdx(v.achat))?v:null}
+function vtCourbe(v){const c=Array.isArray(v&&v.courbe)?v.courbe.map(Number).filter(x=>x>=0&&x<0.9):[];return c.length?c:VT_COURBE}
+// décote du mois t (fin du mois t-1 → fin du mois t), selon l'âge de la voiture depuis sa 1re mise en circulation
+function vtRate(v,t){const c=vtCourbe(v);const m0=dtIdx(v.mec)||dtIdx(v.achat);const a=Math.max(0,Math.floor((t-m0-1)/12));return c[Math.min(a,c.length-1)]}
+function vtF(v,t){return Math.pow(1-vtRate(v,t),1/12)}
+function vtMarche(v){return(Array.isArray(v&&v.marche)?v.marche:[]).filter(e=>e&&+e.v>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(e.d||''))).slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0)}
+// valeur fin du mois t : dernière valeur de marché ≤ t puis courbe ; sinon la 1re valeur de marché après t, remontée par la courbe ; sinon prix d'achat puis courbe
+function vtVal(v,t){if(!v)return 0;const a=dtIdx(v.achat);if(t<a)return 0;let bef=null,aft=null;vtMarche(v).forEach(e=>{const te=dtIdx(e.d);if(te<=t)bef={v:+e.v,t:te};else if(!aft)aft={v:+e.v,t:te}});
+let x,bt;if(bef){x=bef.v;bt=bef.t}else if(aft){x=aft.v;for(let k=aft.t;k>t;k--)x/=vtF(v,k);return Math.round(x)}else{x=+v.prix;bt=a}for(let k=bt+1;k<=t;k++)x*=vtF(v,k);return Math.round(x)}
+function vtKmEst(v){const M=vtMarche(v).filter(e=>+e.km>0);const L=M[M.length-1];const k0=L?+L.km:(+v.km||0);if(!k0)return 0;const n0=new Date();const t0=n0.getFullYear()*12+n0.getMonth()+1;const mo=Math.max(0,t0-(L?dtIdx(L.d):dtIdx(v.achat)));return Math.round((k0+(+v.kmAn||0)*mo/12)/100)*100}
+// rappel 2 fois par an : tout de suite si aucune valeur de marché, sinon 182 jours après la dernière
+function vtDue(v){const M=vtMarche(v);const L=M[M.length-1]||null;const tk=todayKey();if(!L){const n0=new Date();return{due:n0.getFullYear()*12+n0.getMonth()+1>=dtIdx(v.achat),next:null,last:null}}const nx=decAdd(182,L.d);return{due:tk>=nx,next:nx,last:L}}
+function patriGlobal(bm,im){const fin=calcPatriV2(bm,im);if(!bm)return{fin,voit:0,dette:0,tot:fin};const v=vtGet();const voit=v?vtVal(v,bm.y*12+bm.m):0;const dette=dtDebtAt(bm.y,bm.m);return{fin,voit,dette,tot:fin+voit-dette}}
+function vtTodo(){const out=[];const v=vtGet();if(v){const D=vtDue(v);if(D.due)out.push({t:'Voiture : relever sa valeur de marché',s:'2 fois par an · La Centrale, L’argus, annonces · '+(D.last?'dernière le '+frD(D.last.d):'jamais saisie')})}
+const n0=new Date();const t0=n0.getFullYear()*12+n0.getMonth()+1;const b=gBM(n0.getFullYear(),n0.getMonth()+1);dtList().forEach(d=>{const f=dtIdx(d.fin);if(d.poste&&f&&t0>f&&b&&(b.ch||[]).some(c=>c&&c.l===d.poste))out.push({t:'Prêt terminé : retirer « '+d.poste+' » du budget',s:String(d.l||'prêt')+' · dernière échéance passée'})});return out}
+function vtGo(){PG='more';go('more');SUB='proj';rMore();setTimeout(()=>{const e=document.getElementById('vt-card');if(e)e.scrollIntoView({block:'start',behavior:'smooth'})},80)}
+function vtPct(x){return String(Math.round(x*1000)/10).replace('.',',')+' %'}
+function vtHtml(){const v=vtGet();const L=dtList();const n0=new Date();const t0=n0.getFullYear()*12+n0.getMonth()+1;const MO=t=>{const o=dtYM(t);return ML[o.m].toLowerCase()+' '+o.y};
+const row=(a,b,st)=>'<div class="row rb" style="font-size:var(--f2);padding:6px 0;border-bottom:1px solid var(--line2)"><span>'+a+'</span><span class="mono"'+(st?' style="'+st+'"':'')+'>'+b+'</span></div>';
+let h='<div class="card" id="vt-card"><div class="card-h"><span class="dot" style="background:var(--gold)"></span>Voiture et prêt</div><div class="card-b">';
+if(v){const val=vtVal(v,t0);const M=vtMarche(v);const Lm=M[M.length-1];const D=vtDue(v);const loss=Math.max(0,val-vtVal(v,t0+12));const a=dtYM(dtIdx(v.achat));const mc=dtIdx(v.mec)?dtYM(dtIdx(v.mec)):null;const km=vtKmEst(v);
+const c=vtCourbe(v);const m0=dtIdx(v.mec)||dtIdx(v.achat);const ag=Math.max(0,Math.floor((t0-m0-1)/12));const r0=c[Math.min(ag,c.length-1)],r1=c[Math.min(ag+1,c.length-1)],r2=c[Math.min(ag+2,c.length-1)];
+const src='<ol style="margin:6px 0 0 18px;padding:0;line-height:1.5"><li><a href="https://www.lacentrale.fr/" target="_blank" rel="noopener" style="color:var(--gold);text-decoration:underline">La Centrale</a>, rubrique Cote : plaque et compteur, puis retiens le <b>prix de vente entre particuliers</b>.</li><li><a href="https://www.largus.fr/cote/" target="_blank" rel="noopener" style="color:var(--gold);text-decoration:underline">L’argus, Cote</a> : second avis. Elle sert surtout de base à une reprise par un garage, donc elle est souvent plus basse.</li><li><a href="https://occasion.largus.fr/" target="_blank" rel="noopener" style="color:var(--gold);text-decoration:underline">Annonces L’argus Occasion</a> : trois voitures du même modèle, de la même année, au compteur proche. Ce sont des prix demandés par des garages, donc plus hauts.</li></ol><div style="margin-top:6px">Saisis le chiffre de La Centrale, sauf s’il est très loin des deux autres.</div>';
+h+='<div class="row rb" style="align-items:flex-start"><div style="min-width:0"><div style="font-size:var(--f4);font-weight:600;line-height:1.35">'+esc(v.l||'Voiture')+'</div><div style="font-size:var(--f1);color:var(--td);margin-top:2px">achetée '+fE(+v.prix)+' en '+ML[a.m].toLowerCase()+' '+a.y+(mc?' · 1re mise en circulation '+p2(mc.m)+'/'+mc.y:'')+(+v.km>0?' · '+f$(+v.km)+' km à l’achat':'')+'</div></div><span class="xdel" title="Retirer" onclick="vtDel()">×</span></div>'+
+row('Valeur estimée fin '+MO(t0),fE(val),'color:var(--gold);font-weight:700')+
+row('Décote estimée sur 12 mois','≈ '+fE(loss)+' (≈ '+fE(Math.round(loss/12))+' par mois)')+
+row('Dernière valeur de marché',Lm?fE(+Lm.v)+' · '+frD(Lm.d):'jamais saisie');
+h+='<div style="font-size:var(--f1);color:var(--td);margin-top:6px;line-height:1.5">Courbe : −'+vtPct(r0)+' cette année de la voiture, puis −'+vtPct(r1)+(r2!==r1?', puis −'+vtPct(r2):'')+' par an. Une valeur de marché saisie remplace la courbe : elle fait foi à sa date, la courbe repart de ce montant et recale les mois d’avant.</div>';
+if(D.due)h+='<div style="margin-top:10px;padding:10px 12px;border-left:3px solid var(--gold);background:rgba(var(--accRGB),.08);border-radius:8px;font-size:var(--f2);line-height:1.45"><b>À faire : relever la valeur de marché</b> (2 fois par an'+(D.last?', dernière le '+frD(D.last.d):'')+').'+(km?' Compteur estimé ≈ '+f$(km)+' km : lis le vrai chiffre.':'')+src+'</div>';
+else h+='<details style="margin-top:8px;font-size:var(--f2)"><summary style="cursor:pointer;color:var(--td)">Prochain relevé à partir du '+frD(D.next)+' · où regarder</summary><div style="line-height:1.45">'+src+'</div></details>';
+if(M.length)h+='<details style="margin-top:6px;font-size:var(--f1);color:var(--td)"><summary style="cursor:pointer">Historique des valeurs de marché ('+M.length+')</summary>'+M.slice().reverse().map(e=>{const i=v.marche.indexOf(e);return'<div class="row rb" style="padding:4px 0"><span>'+frD(e.d)+(+e.km>0?' · '+f$(+e.km)+' km':'')+'</span><span class="mono">'+fE(+e.v)+' <span class="xdel" style="margin-left:8px" onclick="vtMarcheDel('+i+')">×</span></span></div>'}).join('')+'</details>';
+h+='<div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn btn-gold sm" onclick="vtMarcheForm()">Saisir une valeur de marché</button><button class="btn btn-ghost sm" onclick="vtForm()">Modifier</button></div>'}
+L.forEach(d=>{const id=esc(d.id||'');const f=dtIdx(d.fin);const tk=todayKey();const cur=dtYM(t0);const paid=(ym(cur.y,cur.m)+'-'+p2(dtJour(d)))<=tk;const tNow=paid?t0:t0-1;const crd=dtCrdAfter(d,tNow);const rest=f?Math.max(0,f-tNow):0;const cap=dtCap(d,t0);const int=t0<=f&&t0>=dtIdx(d.debut)?Math.round(((+d.mens||0)-cap)*100)/100:0;const fy=dtYM(f);
+h+='<div style="border-top:1px solid var(--line);padding-top:10px;margin-top:12px"><div class="row rb" style="align-items:flex-start"><div style="min-width:0"><div style="font-size:var(--f4);font-weight:600;line-height:1.35">'+esc(d.l||'Prêt')+'</div><div style="font-size:var(--f1);color:var(--td);margin-top:2px">'+fE2(+d.mens||0)+' le '+dtJour(d)+' du mois · taux nominal '+String(+d.taux||0).replace('.',',')+' % · dernière échéance le '+p2(dtJour(d))+'/'+p2(fy.m)+'/'+fy.y+'</div></div><span class="xdel" title="Supprimer" onclick="dtDel(\''+id+'\')">×</span></div>'+
+row('Capital restant dû'+(paid?'':' (avant l’échéance du mois)'),fE2(crd),'font-weight:700')+
+(cap>0?row('Capital remboursé en '+ML[cur.m].toLowerCase(),fE2(cap))+row('Intérêts de '+ML[cur.m].toLowerCase(),fE2(int)):'')+
+'<div style="font-size:var(--f1);color:var(--td);margin-top:6px;line-height:1.5">'+(rest>0?rest+' échéance'+(rest>1?'s':'')+' restante'+(rest>1?'s':''):'Prêt remboursé')+'. La mensualité reste une dépense du budget'+(d.poste?' (« '+esc(d.poste)+' »), retirée de la projection après la dernière échéance':'')+'.</div><div class="row" style="gap:6px;margin-top:8px"><button class="btn btn-ghost sm" onclick="dtForm(\''+id+'\')">Modifier</button></div></div>'});
+const B=sBM().filter(d=>isV2(d.y,d.m)&&d.cashFin!=null);const last=B.length?B[B.length-1]:null;
+if(last&&(v||L.length)){const G=patriGlobal(last,gIM(last.y,last.m));h+='<div style="border-top:1px solid var(--line);padding-top:10px;margin-top:12px;font-size:var(--f2);line-height:1.5">Patrimoine global fin '+ML[last.m].toLowerCase()+' '+last.y+' : financier '+fE(Math.round(G.fin))+(v?' + voiture '+fE(G.voit):'')+(L.length?' − prêt '+fE(Math.round(G.dette)):'')+' = <b class="mono">'+fE(Math.round(G.tot))+'</b></div><div style="font-size:var(--f1);color:var(--td);margin-top:4px;line-height:1.5">Affichage seulement : l’épargne, le budget, le Cap et l’IPS restent sur le patrimoine financier. La voiture perd de la valeur, elle ne finance pas tes objectifs.</div>'}
+if(!v&&!L.length)h+='<div style="font-size:var(--f1);color:var(--td);line-height:1.5">Ajoute ta voiture ou un prêt amortissable pour voir ton patrimoine global à côté du patrimoine financier.</div>';
+h+='<div class="row" style="gap:6px;margin-top:10px">'+(v?'':'<button class="btn btn-ghost xs" onclick="vtForm()">+ Voiture</button>')+'<button class="btn btn-ghost xs" onclick="dtForm(\'\')">+ Prêt</button></div></div></div>';return h}
+function vtRefresh(){rMore();setTimeout(()=>{const e=document.getElementById('vt-card');if(e)e.scrollIntoView({block:'start'})},40)}
+function vtMarcheForm(){const v=vtGet();if(!v)return;const km=vtKmEst(v);
+uiForm('Valeur de marché',{desc:'Le prix de vente entre particuliers donné par la cote de La Centrale, recoupé avec L’argus et les annonces. Il remplace la courbe à sa date.',fields:[{k:'v',l:'Valeur (€)',type:'number',value:null},{k:'d',l:'Date du relevé',type:'date',value:todayKey()},{k:'km',l:'Kilométrage',type:'number',value:null,hint:km?'estimé ≈ '+f$(km)+' km':''}],ok:'Enregistrer'}).then(x=>{if(!x)return;const val=Math.round(+x.v||0);const d=String(x.d||'');
+if(!(val>0)||!/^\d{4}-\d{2}-\d{2}$/.test(d)||d>todayKey()||dtIdx(d)<dtIdx(v.achat)){uiAlert('Rien n’est enregistré : il faut une valeur et une date entre l’achat et aujourd’hui.');return}
+if(!Array.isArray(v.marche))v.marche=[];const e={v:val,d};if(+x.km>0)e.km=Math.round(+x.km);v.marche.push(e);save();vtRefresh()})}
+function vtMarcheDel(i){const v=vtGet();if(!v||!Array.isArray(v.marche)||!v.marche[i])return;const e=v.marche[i];uiConfirm('Supprimer la valeur du '+frD(e.d)+' ?',{desc:fE(+e.v)+' · la courbe reprend la main pour cette période.',ok:'Supprimer'}).then(ok=>{if(!ok)return;v.marche.splice(i,1);save();vtRefresh()})}
+function vtDel(){uiConfirm('Retirer la voiture ?',{desc:'Le patrimoine global ne la compte plus. Le patrimoine financier ne change pas.',ok:'Retirer'}).then(ok=>{if(!ok)return;delete DB.params.voiture;save();vtRefresh()})}
+function vtForm(){const v=vtGet();const c=vtCourbe(v).map(x=>String(Math.round(x*1000)/10).replace('.',',')).join(' ; ');
+uiForm(v?'Modifier la voiture':'Voiture',{desc:'La valeur suit une courbe de décote selon l’âge de la voiture, jusqu’à ce que tu saisisses une valeur de marché.',fields:[{k:'l',l:'Nom',value:v?v.l:'',placeholder:'ex. SUV hybride'},{k:'prix',l:'Prix d’achat (€)',type:'number',value:v?v.prix:null},{k:'achat',l:'Mois d’achat',type:'month',value:v?v.achat:''},{k:'mec',l:'1re mise en circulation',type:'month',value:v?(v.mec||''):'',hint:'carte grise, case B ; vide si achetée neuve'},{k:'km',l:'Kilométrage à l’achat',type:'number',value:v?(v.km||null):null},{k:'kmAn',l:'Kilomètres par an',type:'number',value:v?(v.kmAn||null):null},{k:'courbe',l:'Décote par année d’âge (%)',value:c,hint:'1re année ; 2e ; … la dernière vaut ensuite chaque année'}],ok:v?'Enregistrer':'Ajouter'}).then(x=>{if(!x)return;
+const ok1=/^\d{4}-\d{2}$/.test(String(x.achat||''));const mec=/^\d{4}-\d{2}$/.test(String(x.mec||''))?String(x.mec):'';const cv=String(x.courbe||'').split(/[;\/|]+|,\s+|\s{2,}/).map(t=>+String(t).replace(',','.').replace('%','').trim()).filter(n=>n>=0&&n<90).map(n=>Math.round(n*10)/1000);
+if(!String(x.l||'').trim()||!(+x.prix>0)||!ok1||(mec&&dtIdx(mec)>dtIdx(x.achat))){uiAlert('Rien n’est enregistré : il faut un nom, un prix et un mois d’achat (AAAA-MM), et une mise en circulation avant l’achat.');return}
+const o=v||{};o.l=String(x.l).trim().slice(0,60);o.prix=Math.round(+x.prix);o.achat=String(x.achat);if(mec)o.mec=mec;else delete o.mec;if(+x.km>0)o.km=Math.round(+x.km);else delete o.km;if(+x.kmAn>0)o.kmAn=Math.round(+x.kmAn);else delete o.kmAn;if(cv.length)o.courbe=cv;else delete o.courbe;if(!Array.isArray(o.marche))o.marche=[];DB.params.voiture=o;save();vtRefresh()})}
+function dtDel(id){uiConfirm('Supprimer ce prêt ?',{desc:'Le patrimoine global ne le déduit plus. Le patrimoine financier ne change pas.',ok:'Supprimer'}).then(ok=>{if(!ok)return;DB.params.dettes=(DB.params.dettes||[]).filter(d=>d.id!==id);save();vtRefresh()})}
+function dtForm(id){const d=id?(DB.params.dettes||[]).find(x=>x.id===id):null;const n0=new Date();const base=n0.getFullYear()*12+n0.getMonth()+1;const mo=(a,b)=>{const o=[];for(let i=a;i<=b;i++){const t=base+i;const y=Math.floor((t-1)/12),m=t-y*12;o.push({k:y+'-'+p2(m),l:ML[m]+' '+y})}return o};
+const O1=mo(-120,0),O2=mo(-1,0),O3=mo(0,360);const lab=(O,k,def)=>(O.find(o=>o.k===k)||O.find(o=>o.k===def)||O[O.length-1]).l;const cur=gBM(n0.getFullYear(),n0.getMonth()+1);const postes=['(aucun)'].concat(((cur&&cur.ch)||[]).filter(c=>c.fixe).map(c=>c.l));
+uiForm(d?'Modifier le prêt':'Prêt amortissable',{desc:'Les chiffres sont sur la fiche du prêt dans l’application de ta banque.',fields:[{k:'l',l:'Nom',value:d?d.l:'',placeholder:'ex. Prêt auto'},{k:'mens',l:'Mensualité (€)',type:'number',value:d?d.mens:null},{k:'taux',l:'Taux nominal annuel (%)',type:'number',value:d?d.taux:null},{k:'crd',l:'Capital restant dû (€)',type:'number',value:d?d.crd:null,hint:'après l’échéance du mois choisi ci-dessous'},{k:'crdA',l:'… après l’échéance de',type:'select',options:O2.map(o=>o.l),value:lab(O2,d&&d.crdA,O2[1].k)},{k:'jour',l:'Jour du prélèvement',type:'number',value:d?dtJour(d):5},{k:'debut',l:'Première échéance',type:'select',options:O1.map(o=>o.l),value:lab(O1,d&&d.debut,O1[O1.length-1].k)},{k:'fin',l:'Dernière échéance',type:'select',options:O3.map(o=>o.l),value:lab(O3,d&&d.fin,O3[12].k)},{k:'poste',l:'Poste du budget lié',type:'select',options:postes,value:d&&d.poste?d.poste:'(aucun)'}],ok:d?'Enregistrer':'Ajouter'}).then(v=>{if(!v)return;
+const k=(O,l)=>(O.find(o=>o.l===l)||{}).k;const x=d||{id:'dt'+Date.now().toString(36)};x.l=String(v.l||'').trim().slice(0,60);x.mens=Math.round((+v.mens||0)*100)/100;x.taux=Math.round((+v.taux||0)*1000)/1000;x.crd=Math.round((+v.crd||0)*100)/100;x.crdA=k(O2,v.crdA)||x.crdA;x.jour=Math.max(1,Math.min(28,Math.round(+v.jour||1)));x.debut=k(O1,v.debut)||x.debut;x.fin=k(O3,v.fin)||x.fin;x.poste=v.poste&&v.poste!=='(aucun)'?String(v.poste):'';
+if(!x.l||!(x.mens>0)||!(x.crd>=0)||!(x.taux>=0&&x.taux<30)||!x.debut||!x.fin||!x.crdA||dtIdx(x.fin)<dtIdx(x.crdA)){uiAlert('Rien n’est enregistré : il faut un nom, une mensualité, un taux, un capital restant dû et des dates cohérentes.');return}
+if(!Array.isArray(DB.params.dettes))DB.params.dettes=[];if(!d)DB.params.dettes.push(x);save();vtRefresh()})}
 function projDepPonct(y,m){return ((DB.params.proj||{}).depPonctuels||[]).filter(x=>+x.mois===m&&(!x.an||+x.an===y)).reduce((a,x)=>a+(+x.v||0),0)}
 function pocheLabel(p){return p.l+' '+(p.an||'')}
 function pocheSpent(id){const L=[];sBM().forEach(b=>{if(b.imp&&b.imp.lines)b.imp.lines.forEach((l,i)=>{if(l.poche===id)L.push({y:b.y,m:b.m,i,d:l.d,l:l.l,v:l.v})})});return{spent:L.reduce((a,x)=>a-x.v,0),lines:L}}
@@ -2933,7 +3013,7 @@ function destSet(y,m,i,d){const b=gBM(y,m);if(!b||!b.imp||!b.imp.lines||!b.imp.l
 function pocheSet(y,m,i,id){const b=gBM(y,m);if(!b||!b.imp||!b.imp.lines||!b.imp.lines[i])return;if(id)b.imp.lines[i].poche=id;else delete b.imp.lines[i].poche;save();rMore()}
 function projDep(y,m){const b=gBM(y,m);if(b&&(b.ch.length||b.ex.length))return prevuConso(y,m).total;const pc=projDepPonct(y,m);
 const fy=(ym(y,m)>=(DB.params.cibleFoyerFrom||'2026-10'))?(+DB.params.cibleFoyer||0):0;const all=sBM().filter(d=>d.ch.length);const t=all.length?all[all.length-1]:null;if(!t)return pc+fy;
-return t.ch.reduce((a,c)=>a+(c.v||0),0)+pc+fy}
+let adj=0;try{adj=dtPosteAdj(y*12+m,t.ch)}catch(e){errNote(e,'dtPosteAdj')}return t.ch.reduce((a,c)=>a+(c.v||0),0)-adj+pc+fy}
 let FISC_MEMO={};
 function fiscFlows(y){if(FISC_MEMO[y])return FISC_MEMO[y];let r={avance:0,solde:0,ok:false};try{if(y-1>=2026&&typeof fiscYear==='function'){const X1=fiscYear(y-1);const refund=-X1.reste;
 // avance de janvier N : 60 % des réductions et crédits de l'année N-2 (déclaration déposée en N-1)
@@ -3013,6 +3093,7 @@ const d=n.getDate();if(d>=25||d<=5){const wm=d>=25?{y:cy,m:cm}:pv;const r=gardeC
 {if(cm===12&&!perEng(cy+1))items.push({t:'Définir l\u2019engagement PER '+(cy+1)+' et mettre à jour l\u2019IPS',s:'avant le dernier versement déductible'+((perEng(cy)||{}).note?' · '+(perEng(cy)||{}).note:''),go:"PG='more';SUB='fiscal';go('more');SUB='fiscal';rMore()",k:'warn'})}
 try{if(pinIsDefault())items.push({t:'Changer le code d\u2019accès',s:'le code d\u2019origine est encore en place',go:"PG='more';go('more');SUB='config';rMore()",k:'warn'})}catch(e){errNote(e,'todoList')}
 try{echTodo().forEach(o=>items.push({t:o.t,s:o.s,go:"PG='more';go('more');SUB='proj';rMore()",k:'warn'}))}catch(e){errNote(e,'todoList')}
+try{vtTodo().forEach(o=>items.push({t:o.t,s:o.s,go:"vtGo()",k:'info'}))}catch(e){errNote(e,'todoList')}
 try{decTodo().forEach(o=>items.push({t:(o.s==='pret'?'Décision prête · ':'Décision à relire · ')+o.x.t,s:o.s==='pret'?'délai de réflexion terminé le '+frD(o.x.exec):'exécutée le '+frD(o.x.done)+' : écrire le bilan',go:"PG='more';go('more');SUB='decis';rMore()",k:o.s==='pret'?'info':'warn'}))}catch(e){errNote(e,'todoList')}
 try{fiscTodo(n).forEach(x=>items.push({t:(x.days<0?'Échéance dépassée · ':'')+x.f.l,s:(x.days<0?'prévu le '+x.f.d:x.days===0?'aujourd\u2019hui':'dans '+x.days+' jour'+(x.days>1?'s':'')+' ('+x.f.d+')')+(x.f.n?' · '+String(x.f.n).slice(0,60):''),go:"PG='more';go('more');viewGo('fiscal','act')",k:'warn'}))}catch(e){errNote(e,'todoList')}
 try{allocDue().forEach(d=>items.push({t:d.t,s:d.s,go:"go('invest');alwStart()",k:d.k==='ips'?'warn':'info'}))}catch(e){errNote(e,'todoList')}
@@ -3331,7 +3412,7 @@ ${(P.ponctuels||[]).map((p,i)=>'<div class="pjrow"><div class="l1"><input class=
 ${(P.depPonctuels||[]).map((p,i)=>p.ech?echPocheRow(p):'<div class="pjrow"><div class="l1"><input class="inp sm" value="'+esc(p.l)+'" onchange="pjSet(\'depPonctuels.'+i+'.l\',this.value)"><span class="xdel" onclick="pjDel(\'depPonctuels\','+i+')">×</span></div><div class="l2"><input class="inp sm mono" type="number" inputmode="decimal" value="'+p.v+'" onchange="pjSet(\'depPonctuels.'+i+'.v\',+this.value||0)"><span class="k">€ · en</span><select class="inp sm" style="width:auto" onchange="pjSet(\'depPonctuels.'+i+'.mois\',+this.value)">'+[1,2,3,4,5,6,7,8,9,10,11,12].map(k=>'<option value="'+k+'"'+(+p.mois===k?' selected':'')+'>'+ML[k]+'</option>').join('')+'</select><input class="inp sm mono" type="number" style="width:70px" value="'+(p.an||'')+'" onchange="pjSet(\'depPonctuels.'+i+'.an\',+this.value||0)"></div><label style="display:flex;align-items:center;gap:6px;font-size:var(--f1);color:var(--tm);margin-top:5px"><input type="checkbox" '+(p.rec?'checked':'')+' onchange="pjSet(\'depPonctuels.'+i+'.rec\',this.checked)">chaque année — reconduite automatiquement une fois le mois passé</label></div>').join('')}
 <button class="btn btn-ghost xs" onclick="pjAdd('depPonctuels')">+ Dépense ponctuelle</button>
 <div style="font-size:var(--f1);color:var(--td);margin-top:8px">Les dépenses courantes théoriques viennent de tes lignes Budget, mois par mois. Une fois le mois créé dans Budget, c\u2019est lui qui fait foi : mets alors la dépense de vacances en « exceptionnel ».</div>
-</div></div>${echHtml()}`;
+</div></div>${echHtml()}${vtHtml()}`;
 (()=>{const ipsT=DB.params.traj?DB.params.traj.epargneAn+DB.params.traj.employeur:0;let ct=0,cr=0;const labs=[],T=[],Rr=[],O=[];K.rows.forEach((r,i)=>{ct+=r.p.ep;labs.push(MS[r.m]);T.push(Math.round(ct));if(r.r.known){cr+=r.r.ep;Rr.push(Math.round(cr))}else Rr.push(null);O.push(Math.round(ipsT*(i+1)/12))});
 mkC('ch-proj',{type:'line',data:{labels:labs,datasets:[{data:T,borderColor:ACC(),backgroundColor:ACCA(.08),fill:true,tension:.3,pointRadius:2},{data:Rr,borderColor:'#3DDC97',backgroundColor:'rgba(61,220,151,.1)',fill:true,tension:.3,pointRadius:3,spanGaps:false},{data:O,borderColor:'#6B7488',borderDash:[5,4],pointRadius:0,fill:false}]},options:{plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fE(c.parsed.y)}}},scales:{x:{grid:{display:false},ticks:{font:{size:11}}},y:{ticks:{font:{size:11},callback:v=>Math.round(v/1000)+' k'}}}}})})()}
 
@@ -3673,6 +3754,24 @@ ok('Paiement en plusieurs fois : poches, budget du mois, pointage, décalage',ok
 const T=echTodo().filter(x=>/Rappel/.test(x.t));const H=echHtml();const ok1=T.length===1&&/2020/.test(T[0].s)&&H.includes('Ancien &lt;b&gt;achat')&&!H.includes('<i>fictif');DB.params.proj.ech[0].rappel.fait=true;const ok2=!echTodo().some(x=>/Rappel/.test(x.t));
 const d0=defDB();DB=d0;ensure();echSync();const ok3=DB.params.proj.ech===undefined;
 ok('Paiement en plusieurs fois : rappel dans « À faire » à sa date, textes échappés',ok1&&ok2&&ok3&&echSplit(640.54,3).join('/')==='213.51/213.51/213.52',[ok1,ok2].join('/'))}catch(e){ok('Rappel échéancier',false,String(e&&e.message||e))}finally{DB=sv;GM_CACHE={}}})();
+// v167 · voiture fictive : courbe par âge, valeur de marché (avant/après), rappel, patrimoine global ; calculs inchangés
+(()=>{const sv=DB;try{DB=defDB();ensure();GM_CACHE={};const v={l:'<b>Auto</b>',prix:10000,achat:'2040-01',mec:'2037-01',km:40000,kmAn:5000,courbe:[0.2,0.15,0.12,0.1,0.05],marche:[]};DB.params.voiture=v;
+const a=dtIdx('2040-01');const ok1=vtVal(v,a-1)===0&&vtVal(v,a)===10000&&Math.abs(vtVal(v,a+12)-9000)<=1&&Math.abs(vtVal(v,a+24)-8550)<=1&&Math.abs(vtVal(v,a+36)-8123)<=1;
+v.marche=[{v:7000,d:'2041-07-15'}];const t1=dtIdx('2041-07');const ok2=vtVal(v,t1)===7000&&Math.abs(vtVal(v,t1+12)-6650)<=1&&vtVal(v,t1-6)>7000&&vtVal(v,t1-6)<7400;
+const ok3=!vtDue(Object.assign({},v,{marche:[{v:7000,d:todayKey()}]})).due&&vtDue(Object.assign({},v,{marche:[{v:7000,d:decAdd(-200)}]})).due&&vtDue(Object.assign({},v,{achat:'2000-01',marche:[]})).due;
+DB.bm=DB.bm.filter(x=>x.y<2040);const b=Object.assign(defBM(2041,7),{ch:[],cashFin:5000});DB.bm.push(b);GM_CACHE={};const im=gIM(2041,7);const fin0=calcPatriV2(b,im);const G=patriGlobal(b,im);const ok4=G.fin===fin0&&G.voit===7000&&G.tot===fin0+7000;
+const H=vtHtml();const ok5=H.includes('&lt;b&gt;Auto')&&!H.includes('<b>Auto');
+delete DB.params.voiture;const ok6=patriGlobal(b,im).tot===fin0;
+ok('Voiture : courbe par âge, valeur de marché, rappel, patrimoine global',ok1&&ok2&&ok3&&ok4&&ok5&&ok6,[ok1,ok2,ok3,ok4,ok5,ok6].join('/'))}catch(e){ok('Voiture',false,String(e&&e.message||e))}finally{DB=sv;GM_CACHE={}}})();
+// v167 · prêt fictif : tableau d'amortissement, patrimoine global, épargne et budget inchangés, poste retiré de la projection après la fin
+(()=>{const sv=DB;try{DB=defDB();ensure();GM_CACHE={};const d={id:'dtx',l:'Prêt fictif',mens:100,taux:6,crd:1000,crdA:'2031-03',jour:3,debut:'2030-01',fin:'2031-12',poste:'Remboursement fictif'};
+let sum=0;for(let t=dtIdx('2030-01');t<=dtIdx('2031-12');t++)sum+=dtCap(d,t);const ini=dtCrdAfter(d,dtIdx('2029-12'));const ok1=Math.abs(sum-ini)<0.05&&dtCrdAfter(d,dtIdx('2031-12'))===0&&dtCrdAfter(d,dtIdx('2031-03'))===1000&&Math.abs(dtCap(d,dtIdx('2031-04'))-95)<0.01&&dtCrdAfter(d,dtIdx('2029-11'))===0;
+DB.bm=DB.bm.filter(x=>x.y<2030);const mk=(y,m)=>{const b=Object.assign(defBM(y,m),{ch:[{l:'Remboursement fictif',v:100,fixe:true},{l:'Autre fixe',v:50,fixe:true}]});DB.bm.push(b);return b};const b4=mk(2031,4);GM_CACHE={};
+const pc0=prevuConso(2031,4).fixe,pj0=projDep(2032,2),pj0b=projDep(2031,10);const mr0=JSON.stringify(monthReal(2031,4));
+DB.params.dettes=[d];GM_CACHE={};const ok2=prevuConso(2031,4).fixe===pc0&&Math.abs(projDep(2032,2)-(pj0-100))<0.01&&projDep(2031,10)===pj0b&&JSON.stringify(monthReal(2031,4))===mr0;
+b4.cashFin=5000;const im=gIM(2031,4);const G=patriGlobal(b4,im);const ok3=Math.abs(G.fin-calcPatriV2(b4,im))<0.01&&Math.abs(G.dette-dtCrdAfter(d,(ym(2031,4)+'-03')<=todayKey()?dtIdx('2031-04'):dtIdx('2031-03')))<0.01&&Math.abs(G.tot-(G.fin-G.dette))<0.01;
+const H=vtHtml();const ok4=H.includes('Prêt fictif')&&H.includes('Patrimoine global');
+ok('Prêt : tableau, patrimoine global, calculs inchangés, fin du poste en projection',ok1&&ok2&&ok3&&ok4,[ok1,ok2,ok3,ok4].join('/'))}catch(e){ok('Prêt',false,String(e&&e.message||e))}finally{DB=sv;GM_CACHE={}}})();
 return results}
 function rAutotestPage(el){el.innerHTML='<button class="backlink" onclick="SUB=\'hub\';rMore()">‹ Plus</button><div class="pagetitle">Autotest</div><div class="card"><div class="card-b" style="font-size:var(--f3);line-height:1.55">Quinze scénarios de calcul rejoués sur des données de test — <b>jamais sur ta base</b>. À lancer après chaque mise à jour de l\u2019app : tout doit être vert. Si une ligne est rouge, envoie-moi une capture.</div></div><div id="selftest-out">'+rSelfTest()+'</div><button class="btn btn-ghost sm wide" style="margin-top:10px" onclick="document.getElementById(\'selftest-out\').innerHTML=rSelfTest()">↻ Relancer</button><div style="text-align:center;margin-top:16px;font-size:var(--f1);color:var(--td)">Version '+VERSION+' · '+VTAG+'</div>'}
 function rSelfTest(){const R=runSelfTests();const nOk=R.filter(r=>r.ok).length;
