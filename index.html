@@ -492,9 +492,9 @@ const cyc=s=>({a_faire:'en_cours',en_cours:'fait',fait:'a_faire'})[s];
 const pM=(y,m)=>m===1?{y:y-1,m:12}:{y,m:m-1};
 const nM=(y,m)=>m===12?{y:y+1,m:1}:{y,m:m+1};
 const mLbl=(y,m)=>MS[m]+' '+(y-2000);
-const COLORS=['#E5C36A','#6EA8FE','#3FCF8E','#A78BFA','#4FD1E0','#F286B7','#F0716F','#98A2BC'];
+const COLORS=['#D4AF4A','#8FA3C8','#ECE6D6','#7FA9A3','#C2A878','#C98F8F','#D98A7A','#AAB2C4'];
 const YRS=[2025,2026,2027,2028];
-const VERSION='v173';const VTAG='page Budget redessinée : sections, point d’étape sans doublons, charges rangées en fixes et variables avec leurs totaux et un bouton Modifier, estimation du balayage à la place du Livret A suggéré';
+const VERSION='v174';const VTAG='page Invest redessinée : sections, explications repliées derrière « Comprendre », géographie en barres, versements en lecture avec un bouton Modifier, enveloppes aux couleurs de la palette';
 
 function defCh(){return[{l:'Loyer',v:0},{l:'Frais divers',v:0}]}
 function defRev(){return[]}
@@ -1356,15 +1356,15 @@ const bar=c=>{const mx=Math.max(100,c.hi);const X=v=>Math.max(0,Math.min(100,v/m
 return'<div style="margin-bottom:13px"><div class="row rb" style="margin-bottom:4px"><span style="font-size:var(--f3);font-weight:600">'+c.l+'</span><span style="font-size:var(--f1);font-weight:700;color:'+(prov?'var(--td)':col[c.s])+'">'+Math.round(c.p)+' % · '+lab[c.s]+'</span></div>'+
 '<div style="position:relative;height:10px;border-radius:99px;background:var(--card2);overflow:hidden"><i style="position:absolute;top:0;bottom:0;left:'+X(c.lo)+'%;width:'+(X(c.hi)-X(c.lo))+'%;background:var(--line2);opacity:.9"></i><i style="position:absolute;top:0;bottom:0;left:0;width:'+X(c.p)+'%;background:'+(prov?'var(--td)':col[c.s])+';opacity:.55;border-radius:99px"></i><i style="position:absolute;top:0;bottom:0;left:calc('+X(c.p)+'% - 1.5px);width:3px;background:'+(prov?'var(--td)':col[c.s])+'"></i></div>'+
 '<div style="font-size:var(--f1);color:var(--td);margin-top:3px">cible '+c.t+' · bande '+Math.round(c.lo)+' à '+Math.round(c.hi)+' %</div></div>'};
-const geoRow=g=>{const c=g.s==='free'?'var(--tm)':(prov?'var(--td)':col[g.s]);
-return'<div style="padding:6px 0;border-top:1px solid var(--line)"><div class="row rb"><div><div style="font-size:var(--f3)">'+g.l+'</div><div style="font-size:var(--f1);color:var(--td)">cible '+g.c+' %'+g.x+'</div></div><div style="text-align:right"><div class="mono" style="font-size:var(--f3);font-weight:600;color:'+c+'">'+Math.round(g.p)+' %</div>'+(g.s!=='free'?'<div style="font-size:var(--f1);color:'+c+'">'+lab[g.s]+'</div>':'<div style="font-size:var(--f1);color:var(--td)">'+(Math.round(g.p-g.c)>=0?'+':'−')+Math.abs(Math.round(g.p-g.c))+' pt</div>')+'</div></div>'+(g.sub?'<div class="row rb" style="margin-top:3px;padding-left:12px"><span style="font-size:var(--f1);color:var(--td)">↳ '+g.sub.t+'</span><span class="mono" style="font-size:var(--f1);color:'+(prov?'var(--td)':col[g.sub.s])+'">'+Math.round(g.sub.p)+' % · '+lab[g.sub.s]+'</span></div>':'')+'</div>'};
+const geoRow=g=>{const c=g.s==='free'?'var(--tm)':(prov?'var(--td)':col[g.s]);const gm=Math.max(60,g.p+5,g.c+10);const GX=v=>Math.max(0,Math.min(100,v/gm*100)).toFixed(1);
+return'<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="row rb"><div><div style="font-size:var(--f3)">'+g.l+'</div><div style="font-size:var(--f1);color:var(--td)">cible '+g.c+' %'+g.x+'</div></div><div style="text-align:right"><div class="mono" style="font-size:var(--f3);font-weight:600;color:'+c+'">'+Math.round(g.p)+' %</div>'+(g.s!=='free'?'<div style="font-size:var(--f1);color:'+c+'">'+lab[g.s]+'</div>':'<div style="font-size:var(--f1);color:var(--td)">'+(Math.round(g.p-g.c)>=0?'+':'−')+Math.abs(Math.round(g.p-g.c))+' pt</div>')+'</div></div><div class="dtrack" style="height:7px;margin-top:6px"><i class="f" style="width:'+GX(g.p)+'%;background:'+c+';opacity:.75"></i><i class="m" style="left:'+GX(g.c)+'%;top:-3px;height:13px" title="cible"></i></div>'+(g.sub?'<div class="row rb" style="margin-top:3px;padding-left:12px"><span style="font-size:var(--f1);color:var(--td)">↳ '+g.sub.t+'</span><span class="mono" style="font-size:var(--f1);color:'+(prov?'var(--td)':col[g.sub.s])+'">'+Math.round(g.sub.p)+' % · '+lab[g.sub.s]+'</span></div>':'')+'</div>'};
 const hints=prov?[]:allocHints(R,I);const anyOut=R.cls.some(c=>c.s==='out')||R.geo.some(g=>g.s==='out');
 return head+dueH+
 (prov?'<div class="al ala" style="margin-bottom:10px"><b>Lecture provisoire.</b> '+Math.round(R.nc)+' % du portefeuille n\u2019est pas classé'+(R.miss.length?' ('+esc(R.miss.join(', '))+')':'')+' : les statuts ne sont pas fiables tant que ce n\u2019est pas complété.</div>':'')+
 '<div class="eyebrow" style="margin:2px 0 9px">Classes d\u2019actifs · '+fS(R.T)+' hors précaution</div>'+R.cls.map(bar).join('')+
 (R.nc>0.5?'<div style="font-size:var(--f1);color:var(--td);margin:-4px 0 10px">Non classé : '+Math.round(R.nc)+' %</div>':'')+
 '<div class="eyebrow" style="margin:14px 0 4px">Géographie de la poche actions</div>'+allocGeoDisp(R,I).map(geoRow).join('')+
-'<div style="font-size:var(--f1);color:var(--td);line-height:1.5;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">Europe, émergents et autres zones n\u2019ont pas de bande dans l\u2019IPS : l\u2019écart est structurel tant que le PEA pèse peu (IPS §8) et se corrige par les versements, pas par des ventes.</div>'+
+'<div style="font-size:var(--f1);color:var(--td);line-height:1.5;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">Trait doré = cible de l\u2019IPS. Seuls les États-Unis ont un plafond.<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--tm)">Comprendre</summary><div style="margin-top:4px">Europe, émergents et autres zones n\u2019ont pas de bande dans l\u2019IPS : l\u2019écart est structurel tant que le PEA pèse peu (IPS §8) et se corrige par les versements, pas par des ventes.</div></details></div>'+
 (prov?'':anyOut?'<div class="al ala" style="margin-top:10px"><b>À traiter sans urgence</b><br>'+hints.map(esc).join('<br>')+'<br><span style="font-size:var(--f1);color:var(--tm)">Un arbitrage à l\u2019intérieur d\u2019une enveloppe (PEA, PEE/PERECOI, PER, assurance-vie) ne déclenche pas d\u2019impôt ; vérifier seulement les frais d\u2019arbitrage. Un seul par semaine, jamais à chaud (IPS §18-19).</span></div>':'<div class="al alg" style="margin-top:10px"><b>Tout est dans les bandes.</b> Rien à faire.</div>')+
 '<div class="row rb" style="margin-top:12px"><span style="font-size:var(--f1);color:var(--td)">Répartition saisie le '+frD(R.oldest)+' · valeurs de '+(R.im?MS[R.im.m]+' '+R.im.y:'—')+(R.excl.length?' · exclus : '+esc(R.excl.join(', ')):'')+'</span><button class="btn btn-ghost sm" style="white-space:nowrap;flex:none" onclick="alwStart()">Mettre à jour</button></div></div></div>'}
 /* --- assistant de mise à jour --- */
@@ -1424,6 +1424,7 @@ function invYtd(upto){const L=invMonths().filter(d=>d.y*12+d.m<=upto);if(L.lengt
 function invApport(y,m,sug){uiPrompt('Versement reçu en '+ML[m]+' '+y,{desc:'Montant arrivé sur tes enveloppes ce mois-là sans passer par tes versements (participation, abondement, transfert…). Il sera compté comme versé, pas comme gain de marché. Mets 0 pour annuler.',type:'number',value:sug==null?'':Math.round(sug),ok:'Enregistrer'}).then(v=>{if(v==null)return;const im=gIM(y,m);if(!im)return;const x=Math.max(0,+String(v).replace(',','.')||0);if(x)im.apport=x;else delete im.apport;save();rInvest()})}
 let INV_EDIT=false,INV_V={mode:'tot',per:'12'};try{Object.assign(INV_V,JSON.parse(localStorage.getItem('hft7_inv')||'{}'))}catch(e){errNote(e,'invApport')}
 function invView(k,v){INV_V[k]=v;try{localStorage.setItem('hft7_inv',JSON.stringify(INV_V))}catch(e){errNote(e,'invView')}rInvest()}
+let INV_VEDIT=false;
 function rInvest(){if(!iY){const n=new Date();iY=n.getFullYear();iM=n.getMonth()+1}
 const el=document.getElementById('pg-invest');
 const cm=gIM(iY,iM)||defIM(iY,iM);const exists=!!gIM(iY,iM);
@@ -1448,7 +1449,7 @@ el.innerHTML=`
 <div class="mt" style="cursor:pointer" title="Aller à un autre mois" onclick="monthPick('i')"><b>${ML[iM]} ${iY}</b><div>${!exists?'non créé':cm.cl?'✓ Clôturé':'En cours'}</div></div>
 <button class="arrbtn" onclick="navI(1)" ${hasNext||monthNextOk('i',iY,iM)?'':'disabled'}>▶</button>
 </div>
-
+${hSec('Le portefeuille')}
 <div class="card"><div class="card-b" style="padding-top:16px">
 <div class="eyebrow">Total investi${ref?' · fin '+ML[ref.m]+' '+ref.y:''}</div>
 <div class="hv">${refT?f$(Math.round(refT))+'<small> €</small>':'—'}</div>
@@ -1456,7 +1457,7 @@ el.innerHTML=`
 ${yt?line('Depuis '+(yt.full?'fin '+MS[yt.from.m]+' '+yt.from.y:MS[yt.from.m]+' '+yt.from.y),yt,true):''}
 ${mv?line(ML[ref.m]+' seul'+(ref.apport?' · dont '+f$(ref.apport)+' € reçus hors versements':''),mv,false):''}
 ${yt&&yt.odd.length?yt.odd.map(o=>'<div class="al ala" style="margin-top:8px"><b>'+ML[o.m]+' '+o.y+' : '+sg(o.mk)+' d’un coup.</b> Trop pour un mouvement de marché : sans doute un versement non saisi (participation, abondement, transfert).<div style="margin-top:7px"><button class="btn btn-ghost xs" onclick="invApport('+o.y+','+o.m+','+Math.round(o.mk)+')">C’était un versement</button></div></div>').join(''):''}
-<div style="font-size:var(--f1);color:var(--td);line-height:1.5;margin-top:10px;border-top:1px solid var(--line);padding-top:8px">« Marché » = variation qui ne vient pas de tes versements. Les valeurs étant relevées avant le versement du mois, celui-ci compte dans le mois suivant. Un mois isolé ne dit rien : c’est la ligne du haut qui compte.</div>
+<div style="font-size:var(--f1);color:var(--td);line-height:1.5;margin-top:10px;border-top:1px solid var(--line);padding-top:8px">Versé = ce que tu as mis ; marché = ce que les marchés ont fait. Un mois isolé ne dit rien : c’est la ligne du haut qui compte.<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--tm)">Comprendre</summary><div style="margin-top:4px">« Marché » = variation qui ne vient pas de tes versements. Les valeurs étant relevées avant le versement du mois, celui-ci compte dans le mois suivant. Un mois isolé ne dit rien : c’est la ligne du haut qui compte.</div></details></div>
 </div></div>
 
 <div class="card"><div class="card-h"><span class="dot" style="background:var(--gold)"></span>Enveloppes<span class="aux"><button class="btn ${INV_EDIT?'btn-gold':'btn-ghost'} xs" onclick="INV_EDIT=!INV_EDIT;rInvest()">${INV_EDIT?'Terminé':'Modifier'}</button></span></div>
@@ -1490,17 +1491,17 @@ return '<div class="dline"><input class="inp sm" style="flex:1" value=\"'+esc(d.
 ${+cm.apport>0?`<div class="prm" style="border:none"><label>Vient de l’employeur ?<small>participation, intéressement, abondement : compté dans le flux employeur du Cap${cm.apportEmp==null?' · proposé : '+(apportEmpProp(cm)?'oui':'non'):''}</small></label><select class="inp sm" style="width:auto" onchange="var im=gOIM(iY,iM);if(this.value==='oui')im.apportEmp=true;else if(this.value==='non')im.apportEmp=false;else delete im.apportEmp;save();rInvest()"><option value="" ${cm.apportEmp==null?'selected':''}>à confirmer</option><option value="oui" ${cm.apportEmp===true?'selected':''}>oui</option><option value="non" ${cm.apportEmp===false?'selected':''}>non</option></select></div>`:''}`:(rows||'<div class="empty">Aucune valeur saisie.</div>')+(rows?'<div style="font-size:var(--f1);color:var(--td);margin-top:6px">Poids dans le total · variation brute sur un mois, versements inclus.</div>':'')}
 </div></div>
 
-${allocCard()}
-
+${hSec('Face à l’IPS')}${allocCard()}
+${hSec('Évolution et versements')}
 <div class="card"><div class="card-h"><span class="dot" style="background:var(--blue)"></span>Évolution</div>
 <div class="card-b"><div class="row" style="gap:5px;margin-bottom:10px">${chip('mode','tot','Total')}${chip('mode','env','Par enveloppe')}<span style="flex:1"></span>${chip('per','6','6 m')}${chip('per','12','12 m')}${chip('per','all','Tout')}</div>
 <div class="chartbox s"><canvas id="ch-inv"></canvas></div></div></div>
 
-<div class="card"><div class="card-h"><span class="dot" style="background:var(--violet)"></span>Versements de ${MS[iM]}<span class="aux mono" style="color:var(--violet)">${f$(cT2)} € → Budget</span></div>
+<div class="card"><div class="card-h"><span class="dot" style="background:var(--violet)"></span>Versements de ${MS[iM]}<span class="aux mono" style="color:var(--violet)">${f$(cT2)} € → Budget</span><button class="btn btn-ghost xs" style="margin-left:8px" onclick="INV_VEDIT=!INV_VEDIT;rInvest()">${INV_VEDIT?'Terminé':'Modifier'}</button></div>
 <div class="card-b">
-${cm.contribs.map((c,i)=>'<div class="list-item"><input class="inp sm" style="flex:1;min-width:0" value=\"'+esc(c.l)+'\" onchange="gOIM(iY,iM).contribs['+i+'].l=this.value;save()"><select class="inp sm" style="width:98px;font-size:var(--f1);padding-left:6px;padding-right:4px" title="Enveloppe qui reçoit ce versement" onchange="gOIM(iY,iM).contribs['+i+'].sup=this.value;save()"><option value="">→ enveloppe</option>'+cm.supports.filter(s=>(s.owner||'moi')!=='cash').map(s=>'<option'+(c.sup===s.n?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</select><input class="inp sm mono" type="number" inputmode="decimal" style="width:72px;text-align:right" value="'+(c.v||'')+'" onchange="gOIM(iY,iM).contribs['+i+'].v=+this.value||0;save();rInvest()"><span class="xdel" onclick="gOIM(iY,iM).contribs.splice('+i+',1);save();rInvest()">×</span></div>').join('')}
+${INV_VEDIT?`${cm.contribs.map((c,i)=>'<div class="list-item"><input class="inp sm" style="flex:1;min-width:0" value=\"'+esc(c.l)+'\" onchange="gOIM(iY,iM).contribs['+i+'].l=this.value;save()"><select class="inp sm" style="width:98px;font-size:var(--f1);padding-left:6px;padding-right:4px" title="Enveloppe qui reçoit ce versement" onchange="gOIM(iY,iM).contribs['+i+'].sup=this.value;save()"><option value="">→ enveloppe</option>'+cm.supports.filter(s=>(s.owner||'moi')!=='cash').map(s=>'<option'+(c.sup===s.n?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</select><input class="inp sm mono" type="number" inputmode="decimal" style="width:72px;text-align:right" value="'+(c.v||'')+'" onchange="gOIM(iY,iM).contribs['+i+'].v=+this.value||0;save();rInvest()"><span class="xdel" onclick="gOIM(iY,iM).contribs.splice('+i+',1);save();rInvest()">×</span></div>').join('')}
 <div class="row" style="margin-top:9px"><input class="inp sm" id="nic-l" placeholder="Support"><input class="inp sm mono" id="nic-v" type="number" inputmode="decimal" placeholder="€" style="width:82px"><button class="btn btn-ghost sm" onclick="var l=document.getElementById('nic-l').value.trim();if(!l)return;gOIM(iY,iM).contribs.push({l,v:+document.getElementById('nic-v').value||0});save();rInvest()">+</button></div>
-</div></div>
+`:(cm.contribs.length?cm.contribs.map(c=>'<div class="list-item" style="min-height:40px"><span style="flex:1;min-width:0;font-size:var(--f3)">'+esc(c.l)+(c.sup?' <span style="font-size:var(--f1);color:var(--td)">→ '+esc(c.sup)+'</span>':'')+'</span><span class="mono" style="font-weight:600'+(c.v?'':';color:var(--td)')+'">'+(c.v?f$(c.v)+' €':'—')+'</span></div>').join(''):'<div class="empty">Aucun versement prévu</div>')}</div></div>
 
 ${closeBar('i',iY,iM)}`;
 setTimeout(rIC,60)}
