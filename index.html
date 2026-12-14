@@ -252,6 +252,8 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
 .page.dk.dk-one.on{grid-template-columns:minmax(0,820px)}
 .page.dk [data-dk]{align-self:start;min-width:0}
 .page.dk .pagetitle{margin-bottom:10px}
+.page.dk.on::after{grid-column:1/-1;grid-row-end:span 31;margin:0 -16px}
+.page.dk-cols.on::after{column-span:all}
 .pagetitle{font-size:var(--f6)}
 #sheet{align-items:center}#sheet .sh{border-radius:20px;border-bottom:1px solid var(--line2)}
 }
@@ -501,7 +503,7 @@ const nM=(y,m)=>m===12?{y:y+1,m:1}:{y,m:m+1};
 const mLbl=(y,m)=>MS[m]+' '+(y-2000);
 const COLORS=['#D4AF4A','#8FA3C8','#ECE6D6','#7FA9A3','#C2A878','#C98F8F','#D98A7A','#AAB2C4'];
 const YRS=[2025,2026,2027,2028];
-const VERSION='v183';const VTAG='boutons, champs et volets portés à 44 px de haut sur téléphone, pour le pouce';
+const VERSION='v184';const VTAG='boutons, champs et volets portés à 44 px de haut sur téléphone, pour le pouce';
 
 function defCh(){return[{l:'Loyer',v:0},{l:'Frais divers',v:0}]}
 function defRev(){return[]}
