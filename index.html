@@ -503,7 +503,7 @@ const nM=(y,m)=>m===12?{y:y+1,m:1}:{y,m:m+1};
 const mLbl=(y,m)=>MS[m]+' '+(y-2000);
 const COLORS=['#D4AF4A','#8FA3C8','#ECE6D6','#7FA9A3','#C2A878','#C98F8F','#D98A7A','#AAB2C4'];
 const YRS=[2025,2026,2027,2028];
-const VERSION='v190';const VTAG='remboursements reliés à la bonne dépense, question en cas de doute';
+const VERSION='v191';const VTAG='taux d’impôt à deux chiffres lu sur le bulletin, motif demandé une seule fois';
 
 function defCh(){return[{l:'Loyer',v:0},{l:'Frais divers',v:0}]}
 function defRev(){return[]}
@@ -2307,7 +2307,10 @@ m.innerHTML='<div style="position:fixed;inset:0;background:rgba(0,0,0,.6);z-inde
 setTimeout(()=>{const i=document.getElementById('motif-in');if(i)i.focus()},50)}
 function motifOk(){const v=(document.getElementById('motif-in')||{}).value||'';if(!v.trim()){uiAlert('Une ligne de motif est nécessaire.');return}const cb=MOTIF_PENDING;MOTIF_PENDING=null;document.getElementById('motif-modal').innerHTML='';if(cb)cb(v.trim())}
 function motifCancel(){MOTIF_PENDING=null;const m=document.getElementById('motif-modal');if(m)m.innerHTML='';rMore()}
-function withMotif(field,apply){const f=document.getElementById(field);const v=(f&&f.value||'').trim()||(field==='pj-motif'?PJ_MOTIF:'');if(v){apply(v);return}askMotif(apply)}
+// v191 · le motif saisi est repris pour les modifications suivantes pendant 10 minutes (une seule fenêtre pour une ligne de plusieurs champs)
+let MOTIF_LAST=null;const MOTIF_KEEP_MS=10*60*1000;
+function motifRecent(){return MOTIF_LAST&&(Date.now()-MOTIF_LAST.t)<MOTIF_KEEP_MS?MOTIF_LAST.v:''}
+function withMotif(field,apply){const f=document.getElementById(field);const v=(f&&f.value||'').trim()||(field==='pj-motif'?PJ_MOTIF:'')||motifRecent();if(v){MOTIF_LAST={v,t:Date.now()};apply(v);return}askMotif(m=>{MOTIF_LAST={v:m,t:Date.now()};apply(m)})}
 function qSearch(id,fn){fn();rMore();setTimeout(()=>{const i=document.getElementById(id);if(i){i.focus();const n=i.value.length;try{i.setSelectionRange(n,n)}catch(e){errNote(e,'qSearch')}}},0)}
 function jrnl(champ,oldV,newV,motif){const n=new Date();const inWin=(DB.params.fenetre.mois.includes(n.getMonth()+1))&&n.getDate()>=DB.params.fenetre.jours[0]&&n.getDate()<=DB.params.fenetre.jours[1];
 DB.params.journal.push({date:n.toISOString().slice(0,10),champ,old:oldV,new:newV,motif:motif+(inWin?'':' [hors fenêtre]')});DB.params.version=(DB.params.version||1)+1;save()}
@@ -4194,6 +4197,13 @@ ok('v190 · Remboursements : le lien fait passe d’abord, puis le montant exact
 recvUnlink(L[3]);delete L[0].transit;GM_CACHE={};const k=recvAskList()[0].r.k;DB.params.recv.okRefs=[k];
 ok('v190 · Remboursements : « laisser l’application répartir » ne repose plus la question',recvAskList().length===0&&!!k,k);
 }catch(e){ok('Remboursements v190',false,String(e&&e.message||e))}finally{DB=sv;GM_CACHE={};try{FISC_MEMO={}}catch(e){}}})();
+// v191 · bulletin : taux à deux chiffres ; motif repris (données fictives)
+(()=>{try{const Y=2034;const L=["PERIODE D'EMPLOI DU : 01 MARS "+Y,'*REMUNERATION BRUTE.(1).....................................................500000','IMPOT SUR LE REVENU PRELEVE 400000 11500 46000-','TAUX PERSONNALISE','NET A PAYER AVANT IMPOT SUR LE REVENU 4000 00','PRELEVEMENT A LA SOURCE 460 00 1380 00','NET FISCAL 4000 00 12000 00'];const R=bulParse(L);const v=R.v||R.f||R;const tx=(R.v&&R.v.taux)!=null?R.v.taux:null;
+const L2=L.map(x=>x.replace('11500 46000','6600 26400'));const R2=bulParse(L2);const bulTaux=r=>{const w=r&&(r.vals||r.v||r.f);return w?w.taux:undefined};
+ok('v191 · Bulletin : un taux à deux chiffres (11500 = 11,5 %) est lu, comme un taux à un chiffre (6600 = 6,6 %)',bulTaux(R)===11.5&&bulTaux(R2)===6.6,bulTaux(R)+' / '+bulTaux(R2));
+const sv=MOTIF_LAST;MOTIF_LAST={v:'Test',t:Date.now()};let got='';withMotif('champ-absent-v191',m=>{got=m});const a=got==='Test';MOTIF_LAST={v:'Vieux',t:Date.now()-11*60*1000};const b=motifRecent()==='';MOTIF_LAST=sv;
+ok('v191 · Motif : repris sans fenêtre pendant 10 minutes, redemandé ensuite',a&&b,got);
+}catch(e){ok('v191 · tests',false,String(e&&e.message||e))}})();
 return results}
 function rAutotestPage(el){el.innerHTML='<button class="backlink" onclick="SUB=\'hub\';rMore()">‹ Plus</button><div class="pagetitle">Autotest</div><div class="card"><div class="card-b" style="font-size:var(--f3);line-height:1.55">Quinze scénarios de calcul rejoués sur des données de test — <b>jamais sur ta base</b>. À lancer après chaque mise à jour de l\u2019app : tout doit être vert. Si une ligne est rouge, envoie-moi une capture.</div></div><div id="selftest-out">'+rSelfTest()+'</div><button class="btn btn-ghost sm wide" style="margin-top:10px" onclick="document.getElementById(\'selftest-out\').innerHTML=rSelfTest()">↻ Relancer</button><div style="text-align:center;margin-top:16px;font-size:var(--f1);color:var(--td)">Version '+VERSION+' · '+VTAG+'</div>'}
 function rSelfTest(){const R=runSelfTests();const nOk=R.filter(r=>r.ok).length;
@@ -4752,7 +4762,7 @@ m=find(/MONTANT NET SOCIAL\s+(\d[\d ]*?)\s(\d{2})\s*$/);if(m)v.netSocial=sp(m[1]
 let avant=null;m=find(/NET A PAYER AVANT IMPOT SUR LE REVENU\s+(\d[\d ]*?)\s(\d{2})\s*$/);if(m)avant=sp(m[1],m[2]);
 let netL=null;m=find(/PRELEVEMENT A LA SOURCE\s+(\d+) (\d{2})\s+(\d+) (\d{2})(?:\s+(\d+) (\d{2}))?/);if(m){v.pas=sp(m[1],m[2]);R.cum.pas=sp(m[3],m[4]);if(m[5])netL=sp(m[5],m[6])}
 m=find(/NET FISCAL\s+(\d+) (\d{2})(?!\d)(?:\s+(\d+) (\d{2})(?!\d))?/);if(m){v.ni=sp(m[1],m[2]);if(m[3]!=null)R.cum.ni=sp(m[3],m[4])}
-let pas2=null,ni2=null;m=find(/IMPOT SUR LE REVENU PRELEVE\s+(\d+)\s+(\d{4})\s+(\d+)-/);if(m){v.taux=Math.round(parseInt(m[2],10))/1000;pas2=cents(m[3]);ni2=cents(m[1]);if(v.pas==null)v.pas=pas2;if(v.ni==null)v.ni=cents(m[1])}
+let pas2=null,ni2=null;m=find(/IMPOT SUR LE REVENU PRELEVE\s+(\d+)\s+(\d{3,5})\s+(\d+)-/);if(m){v.taux=Math.round(parseInt(m[2],10))/1000;pas2=cents(m[3]);ni2=cents(m[1]);if(v.pas==null)v.pas=pas2;if(v.ni==null)v.ni=cents(m[1])}
 if(netL!=null)v.net=netL;else if(avant!=null&&v.pas!=null)v.net=Math.round((avant-v.pas)*100)/100;
 R.n=BUL_F.filter(f=>v[f[0]]!=null).length;const ck=(l,ok)=>R.checks.push({l,ok});
 if(v.net!=null&&avant!=null&&v.pas!=null)ck('Net à payer = net avant impôt − impôt prélevé',Math.abs(v.net-(avant-v.pas))<0.02);
