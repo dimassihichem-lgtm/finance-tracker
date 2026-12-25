@@ -503,7 +503,7 @@ const nM=(y,m)=>m===12?{y:y+1,m:1}:{y,m:m+1};
 const mLbl=(y,m)=>MS[m]+' '+(y-2000);
 const COLORS=['#D4AF4A','#8FA3C8','#ECE6D6','#7FA9A3','#C2A878','#C98F8F','#D98A7A','#AAB2C4'];
 const YRS=[2025,2026,2027,2028];
-const VERSION='v191';const VTAG='taux d’impôt à deux chiffres lu sur le bulletin, motif demandé une seule fois';
+const VERSION='v192';const VTAG='page Plus réparée, ligne vide retirée des rappels';
 
 function defCh(){return[{l:'Loyer',v:0},{l:'Frais divers',v:0}]}
 function defRev(){return[]}
@@ -576,7 +576,7 @@ if(JSON.stringify({moi:X.moi,conjoint:X.conjoint,employeur:X.employeur})!==old&&
 /* ===== STORAGE (clé hft7 conservée) ===== */
 let DB,svT=null;
 function ensure(){GM_CACHE={};if(DB.pin&&!DB.pinH){try{pinSet(DB.pin);PIN_MIG=true}catch(e){errNote(e,'ensure')}}if(!DB.fp)DB.fp={pas:0,perObj:0};if(DB.fp.perStartY==null)DB.fp.perStartY=new Date().getFullYear();if(DB.fp.perStartM==null)DB.fp.perStartM=1;if(DB.fp.perExcep==null)DB.fp.perExcep=0;if(!DB.fp.ciOther)DB.fp.ciOther=[];if(!DB.fp.ciY)DB.fp.ciY=new Date().getFullYear();
-if(!DB.gn)DB.gn='';if(!DB.kpis)DB.kpis=defKPI();if(!DB.customCharts)DB.customCharts=[];if(!DB.fiscal)DB.fiscal=[];if(!DB.deductibles)DB.deductibles=[];if(!DB.bm)DB.bm=[];if(!DB.im)DB.im=[];DB.bm.forEach(b=>{if(!Array.isArray(b.rev))b.rev=[]});ensureGarde();ensureV2();ensureProj();ensureFisc();ensurePerso();ensureRecv();ensureRemdiff();if((+DB.schema||0)<2&&DB.schema!=null&&!legacyMissing(DB))DB.schema=2}
+if(!DB.gn)DB.gn='';if(!DB.kpis)DB.kpis=defKPI();if(!DB.customCharts)DB.customCharts=[];if(!Array.isArray(DB.fiscal))DB.fiscal=[];else if(DB.fiscal.some(x=>!x||typeof x!=='object'))DB.fiscal=DB.fiscal.filter(x=>x&&typeof x==='object');/* v192 : une ligne vide bloquait la page Plus et les rappels */if(!DB.deductibles)DB.deductibles=[];if(!DB.bm)DB.bm=[];if(!DB.im)DB.im=[];DB.bm.forEach(b=>{if(!Array.isArray(b.rev))b.rev=[]});ensureGarde();ensureV2();ensureProj();ensureFisc();ensurePerso();ensureRecv();ensureRemdiff();if((+DB.schema||0)<2&&DB.schema!=null&&!legacyMissing(DB))DB.schema=2}
 const SCHEMA=2; // version de structure des données ; 2 = v148, plus aucune correction ponctuelle rejouée par le programme
 function loadLocal(){try{const r=localStorage.getItem('hft7');if(r)DB=JSON.parse(r);else DB=defDB()}catch(e){DB=defDB()}ensure();if(DB.schema==null)DB.schema=SCHEMA;SNAP_LAST=JSON.stringify(DB)}
 /* ===== SYNC v2 : le cloud est le maître, versions numérotées, écriture conditionnelle, jamais de choix automatique en cas de conflit ===== */
@@ -779,7 +779,7 @@ function correctifApply(c,silent){const err=correctifCheck(c);if(err)return{ok:f
 try{let n=0,skip=0;c.ops.forEach(op=>{const p=op.path,k=p[p.length-1];const o=corrParent(p,op.op==='set'&&op.si!=='egal');if(!o){skip++;return}
 if(op.op==='del'){if(Array.isArray(o)){if(typeof k==='number'&&k>=0&&k<o.length){o.splice(k,1);n++}else skip++}else if(Object.prototype.hasOwnProperty.call(o,k)){delete o[k];n++}else skip++;return}
 if(op.si==='absent'&&o[k]!=null){skip++;return}if(op.si==='egal'&&JSON.stringify(o[k])!==JSON.stringify(op.attendu)){skip++;return}
-o[k]=JSON.parse(JSON.stringify(op.value));n++});
+o[Array.isArray(o)&&typeof k==='number'&&k>o.length?o.length:k]=JSON.parse(JSON.stringify(op.value));n++});
 const P=DB.params;if(!Array.isArray(P.correctifs))P.correctifs=[];P.correctifs.push({id:c.id,at:new Date().toISOString(),n,skip});
 if(Array.isArray(P.journal))P.journal.push({date:todayKey(),champ:'correctif '+c.id,old:null,new:n+' modification'+(n>1?'s':'')+(skip?' · '+skip+' sans objet':''),motif:String(c.desc||'correctif importé').slice(0,200)});
 ensure();GM_CACHE={};try{FISC_MEMO={}}catch(e){errNote(e,'correctifApply')}if(!silent)save();return{ok:true,n,skip}}catch(e){DB=JSON.parse(snap);ensure();return{ok:false,err:'erreur pendant l’application ('+(e&&e.message||e)+') — rien n’a été modifié'}}}
@@ -4204,6 +4204,12 @@ ok('v191 · Bulletin : un taux à deux chiffres (11500 = 11,5 %) est lu, comme u
 const sv=MOTIF_LAST;MOTIF_LAST={v:'Test',t:Date.now()};let got='';withMotif('champ-absent-v191',m=>{got=m});const a=got==='Test';MOTIF_LAST={v:'Vieux',t:Date.now()-11*60*1000};const b=motifRecent()==='';MOTIF_LAST=sv;
 ok('v191 · Motif : repris sans fenêtre pendant 10 minutes, redemandé ensuite',a&&b,got);
 }catch(e){ok('v191 · tests',false,String(e&&e.message||e))}})();
+// v192 · ligne vide dans les actions datées ; correctif au-delà de la fin d'une liste (données fictives)
+(()=>{const sv=DB,sS=SUB,sP=PG;try{DB=defDB();ensure();DB.fiscal=[{id:'t1',l:'Test un',d:'01/01/2034',s:'a_faire'},null,{id:'t2',l:'Test deux',d:'02/01/2034',s:'a_faire'}];ensure();let e1='';try{SUB='hub';const el=document.getElementById('pg-more');const h=el?el.innerHTML:'';rMore0();if(el)el.innerHTML=h;fiscTodo(new Date(2034,0,1))}catch(e){e1=String(e.message||e)}
+ok('v192 · Une ligne vide dans les actions datées est retirée : Plus et « À faire » s’ouvrent',DB.fiscal.length===2&&!e1,e1);
+const r=correctifApply({type:'patrimoine-correctif',id:'test-v192',ops:[{op:'set',path:['fiscal',9],si:'absent',value:{id:'t3',l:'Test trois',d:'03/01/2034',s:'a_faire'}},{op:'set',path:['fiscal',10],si:'absent',value:{id:'t4',l:'Test quatre',d:'04/01/2034',s:'a_faire'}}]},true);
+ok('v192 · Un correctif qui vise une place trop loin ajoute à la fin, sans trou',r.ok&&r.n===2&&DB.fiscal.length===4&&DB.fiscal.every(x=>x&&x.id)&&DB.fiscal[3].id==='t4',JSON.stringify(r));
+}catch(e){ok('v192 · tests',false,String(e&&e.message||e))}finally{DB=sv;SUB=sS;PG=sP;GM_CACHE={};try{FISC_MEMO={}}catch(e){}}})();
 return results}
 function rAutotestPage(el){el.innerHTML='<button class="backlink" onclick="SUB=\'hub\';rMore()">‹ Plus</button><div class="pagetitle">Autotest</div><div class="card"><div class="card-b" style="font-size:var(--f3);line-height:1.55">Quinze scénarios de calcul rejoués sur des données de test — <b>jamais sur ta base</b>. À lancer après chaque mise à jour de l\u2019app : tout doit être vert. Si une ligne est rouge, envoie-moi une capture.</div></div><div id="selftest-out">'+rSelfTest()+'</div><button class="btn btn-ghost sm wide" style="margin-top:10px" onclick="document.getElementById(\'selftest-out\').innerHTML=rSelfTest()">↻ Relancer</button><div style="text-align:center;margin-top:16px;font-size:var(--f1);color:var(--td)">Version '+VERSION+' · '+VTAG+'</div>'}
 function rSelfTest(){const R=runSelfTests();const nOk=R.filter(r=>r.ok).length;
